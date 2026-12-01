@@ -31,13 +31,13 @@ public sealed class LocalServiceBridgeLauncher(MatterBridgeFiles files) : IMatte
     private sealed class RunningBridge : IMatterBridge
     {
         private readonly LocalServiceProcess _process;
-        private readonly StreamReader _output;
+        private readonly MatterLineReader _output;
         private readonly MatterBridgeErrors _errors = new();
 
         public RunningBridge(LocalServiceProcess process)
         {
             _process = process;
-            _output = new StreamReader(process.Output, Encoding.UTF8);
+            _output = new MatterLineReader(new StreamReader(process.Output, Encoding.UTF8));
             _ = ReadErrorsAsync();
         }
 
@@ -50,18 +50,8 @@ public sealed class LocalServiceBridgeLauncher(MatterBridgeFiles files) : IMatte
             return Task.Run(() => _process.Input.Write(bytes), cancellationToken);
         }
 
-        public Task<string?> ReadLineAsync() => Task.Run<string?>(() =>
-        {
-            try
-            {
-                return _output.ReadLine();
-            }
-            catch (Exception ex) when (ex is IOException or ObjectDisposedException)
-            {
-                // The other end is gone, which a pipe tells in this way.
-                return null;
-            }
-        });
+        // A pipe whose other end is gone, as after Kill, is at its end.
+        public Task<string?> ReadLineAsync() => Task.Run(_output.ReadLineAsync);
 
         public void EndInput() => _process.Input.Dispose();
 

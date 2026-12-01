@@ -7,8 +7,9 @@ config.loadConfigFile = false;
 config.initializeStorage = false;
 config.trapProcessSignals = false;
 
-const { Environment, Logger, LogLevel, MemoryStorageDriver, ServerNode, StorageService } = await import("@matter/main");
+const { Crypto, Environment, Logger, LogLevel, MemoryStorageDriver, ServerNode, StorageService } = await import("@matter/main");
 const { ControllerBehavior } = await import("@matter/main/node");
+const { PaseClient } = await import("@matter/main/protocol");
 const { BasicInformationClient } = await import("@matter/main/behaviors/basic-information");
 const { BridgedDeviceBasicInformationClient } = await import("@matter/main/behaviors/bridged-device-basic-information");
 const { BooleanStateClient } = await import("@matter/main/behaviors/boolean-state");
@@ -19,11 +20,13 @@ const { OccupancySensingClient } = await import("@matter/main/behaviors/occupanc
 const { OnOffClient } = await import("@matter/main/behaviors/on-off");
 const { PressureMeasurementClient } = await import("@matter/main/behaviors/pressure-measurement");
 const { RelativeHumidityMeasurementClient } = await import("@matter/main/behaviors/relative-humidity-measurement");
+const { AdministratorCommissioningClient } = await import("@matter/main/behaviors/administrator-commissioning");
 const { SwitchClient } = await import("@matter/main/behaviors/switch");
 const { TemperatureMeasurementClient } = await import("@matter/main/behaviors/temperature-measurement");
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { networkInterfaces } from "node:os";
@@ -336,6 +339,35 @@ test("can be added to another app while it is in one", async () => {
     await bridge.take(message => message.type === "status" && message.pairingOpenUntil, "pairing to open");
     bridge.send({ type: "closePairing" });
     await bridge.take(message => message.type === "status" && !message.pairingOpenUntil, "pairing to close");
+});
+
+test("is opened by its user also when an app has opened it", async () => {
+    const pbkdf = { iterations: 1000, salt: randomBytes(32) };
+    await peer.commandsOf(AdministratorCommissioningClient).openCommissioningWindow({
+        commissioningTimeout: 180,
+        pakePasscodeVerifier: await PaseClient.generatePakePasscodeVerifier(Environment.default.get(Crypto), 23456789, pbkdf),
+        discriminator: 1234,
+        ...pbkdf,
+    });
+
+    // The app has a code of its own for that; HADA's are not to be shown, as they do not work with it.
+    bridge.send({ type: "state", id: "audio_mute", state: { on: true } });
+    await wait(300);
+    assert.ok(!bridge.messages.some(message => message.type === "status" && message.pairingOpenUntil));
+    bridge.messages = [];
+    bridge.send({ type: "openPairing" });
+    await bridge.take(message => message.type === "status" && message.pairingOpenUntil, "pairing to open");
+    assert.deepEqual(bridge.messages.filter(message => message.type === "log"), []);
+    bridge.send({ type: "closePairing" });
+    await bridge.take(message => message.type === "status" && !message.pairingOpenUntil, "pairing to close");
+});
+
+test("says so when the pairing is ended by something else", async () => {
+    bridge.send({ type: "openPairing" });
+    await bridge.take(message => message.type === "status" && message.pairingOpenUntil, "pairing to open");
+    bridge.messages = [];
+    await peer.commandsOf(AdministratorCommissioningClient).revokeCommissioning();
+    await bridge.take(message => message.type === "status" && !message.pairingOpenUntil, "the end to be told");
 });
 
 test("forgets an app, and can be paired with again", async () => {

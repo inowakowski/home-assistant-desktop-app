@@ -36,10 +36,10 @@ Niczego nie trzeba publikować ani wysyłać do sprawdzenia. Żeby ktoś inny w 
 ## Dodawanie komputera do aplikacji { #adding-the-computer-to-an-app }
 
 1. W HADA: **Połączenia → Matter**, włącz **Udostępniaj ten komputer przez Matter** i zapisz. W Windows wymaga to **Odblokuj edycję**.
-2. Wybierz **Pokaż kod**. Przez 15 minut komputer można dodać; w każdym innym czasie nie może tego zrobić nikt, nawet znając kod.
+2. Wybierz **Pokaż kod**. Przez 15 minut komputer można dodać; w każdym innym czasie kod nie działa.
 3. W aplikacji dodaj urządzenie Matter i zeskanuj kod albo wpisz numer, który jest pod nim.
 
-Komputer pojawi się jako mostek z jednym urządzeniem na każdą encję, nazwanym od komputera i encji, na przykład *desk Mute*. W aplikacji można je dowolnie przemianować: zachowa swoje nazwy. Żeby dodać komputer do drugiej aplikacji, pokaż kod jeszcze raz.
+Komputer pojawi się jako mostek z jednym urządzeniem na każdą encję, nazwanym od komputera i encji, na przykład *desk Mute*. W aplikacji można je dowolnie przemianować: zachowa swoje nazwy. Żeby dodać komputer do drugiej aplikacji, pokaż kod jeszcze raz. Wpuścić kolejną może też aplikacja, w której komputer już jest (w Apple Home: **Włącz tryb parowania**); Matter wymaga tego od każdego urządzenia. Wszystkie aplikacje, w których jest komputer, są wypisane na stronie Matter.
 
 ## Czego w której aplikacji nie będzie { #what-will-be-missing-in-which-app }
 
@@ -80,7 +80,7 @@ Udostępnić można tylko to, co jest włączone na stronie **Encje**. Z tego **
 - **Encje, których chwilowo nie ma**, na przykład te z aplikacji Tray, zanim ktoś się zaloguje, zostają w aplikacji jako offline, żeby nie zapomniała ich nazw i pokoi.
 - **Usunięcie komputera** z aplikacji: w niej samej albo w HADA, w części **Aplikacje, w których jest ten komputer**. Aplikacja straci go razem ze wszystkim, co z nim ustawiono.
 - **Nie dodawaj go tą drogą do Home Assistant**, jeśli jest już z nim połączony: wszystko byłoby tam dwa razy, a do tego mniej. MQTT i integracja HADA przenoszą wszystko; patrz [Którą drogę połączenia wybrać](choosing.md).
-- **Zajmuje miejsce:** program obsługujący Matter to około 85 MB na dysku i działa tylko wtedy, gdy Matter jest włączony.
+- **Zajmuje miejsce:** program obsługujący Matter to około 85 MB na dysku i około 90 MB pamięci, a działa tylko wtedy, gdy Matter jest włączony.
 
 ## Gdy nie działa { #when-it-does-not-work }
 

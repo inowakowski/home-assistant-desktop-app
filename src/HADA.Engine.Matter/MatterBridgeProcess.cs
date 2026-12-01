@@ -126,11 +126,13 @@ public sealed class MatterBridgeLauncher(MatterBridgeFiles files) : IMatterBridg
     private sealed class RunningBridge : IMatterBridge
     {
         private readonly Process _process;
+        private readonly MatterLineReader _output;
         private readonly MatterBridgeErrors _errors = new();
 
         public RunningBridge(Process process)
         {
             _process = process;
+            _output = new MatterLineReader(process.StandardOutput);
             _process.ErrorDataReceived += (_, e) => _errors.Add(e.Data);
             _process.BeginErrorReadLine();
         }
@@ -143,7 +145,7 @@ public sealed class MatterBridgeLauncher(MatterBridgeFiles files) : IMatterBridg
             await _process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        public Task<string?> ReadLineAsync() => _process.StandardOutput.ReadLineAsync();
+        public Task<string?> ReadLineAsync() => _output.ReadLineAsync();
 
         public void EndInput()
         {
