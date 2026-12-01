@@ -19,22 +19,20 @@ public sealed class NetworkCategoryTests
     }
 
     [Theory]
-    [InlineData("ZeroTier Virtual Port", true)]
-    [InlineData("Hyper-V Virtual Ethernet Adapter", true)]
-    [InlineData("TAP-Windows Adapter V9", true)]
-    [InlineData("Realtek USB GbE Family Controller #2", false)]
-    [InlineData("Intel(R) Wi-Fi 7 BE200 320MHz", false)]
-    [InlineData("eth0", false)]
-    public void Tunnels_and_virtual_machines_are_told_by_their_adapters(string description, bool expected) =>
-        Assert.Equal(expected, LocalNetworks.IsVirtual(description));
+    [InlineData("ZeroTier Virtual Port", true, true)]
+    [InlineData("TAP-Windows Adapter V9", true, false)]
+    [InlineData("Hyper-V Virtual Ethernet Adapter", false, true)]
+    [InlineData("Realtek USB GbE Family Controller #2", false, false)]
+    [InlineData("Intel(R) Wi-Fi 7 BE200 320MHz", false, false)]
+    [InlineData("eth0", false, false)]
+    public void Tunnels_and_virtual_machines_are_told_by_their_adapters(string description, bool tunnel, bool virtualMachine) =>
+        Assert.Equal((tunnel, virtualMachine), (LocalNetworks.IsTunnel(description), LocalNetworks.IsVirtual(description)));
 
     [Fact]
     public void A_network_that_was_named_is_used_and_no_other_in_its_place()
     {
-        var networks = LocalNetworks.List();
-
-        Assert.Equal(networks.Count > 0 ? networks[0] : null, LocalNetworks.Choose(null));
-        Assert.Equal(networks.Count > 0 ? networks[0] : null, LocalNetworks.Choose(networks.Count > 0 ? networks[0].Name : "none"));
+        Assert.All(LocalNetworks.List(), network => Assert.Equal(network.Name, LocalNetworks.Choose(network.Name)?.Name));
+        Assert.True(LocalNetworks.Choose(null) is not { } chosen || !LocalNetworks.IsTunnel(chosen.Description));
         Assert.Null(LocalNetworks.Choose("no such network"));
     }
 }

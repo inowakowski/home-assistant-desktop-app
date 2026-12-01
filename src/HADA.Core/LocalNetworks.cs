@@ -14,9 +14,11 @@ public sealed record LocalNetwork(string Name, string Description, bool IsWired,
 /// </summary>
 public static class LocalNetworks
 {
-    // Names of adapters that lead into a tunnel or to virtual machines. Some of them have a router, too.
-    private static readonly string[] VirtualAdapters =
-        ["ZeroTier", "Tailscale", "WireGuard", "Wintun", "OpenVPN", "TAP-", "VPN", "Hyper-V", "VMware", "VirtualBox", "Virtual"];
+    // Names of adapters that lead into a tunnel. Some of them have a router, too.
+    private static readonly string[] Tunnels = ["ZeroTier", "Tailscale", "WireGuard", "Wintun", "OpenVPN", "TAP-", "VPN"];
+
+    // And of those of virtual machines, one of which may lead to the home's network, as Hyper-V's does when it shares the real one.
+    private static readonly string[] VirtualAdapters = ["Hyper-V", "VMware", "VirtualBox", "Virtual"];
 
     /// <summary>
     /// The interfaces that lead to a router: real ones before those of VPNs and virtual machines, and of the real
@@ -32,7 +34,8 @@ public static class LocalNetworks
                 .. NetworkInterface.GetAllNetworkInterfaces()
                     .Where(LeadsToRouter)
                     .Select(network => (Network: network, Addresses: network.GetIPProperties().UnicastAddresses.Select(one => one.Address).ToArray()))
-                    .OrderBy(one => IsVirtual(one.Network.Description))
+                    .OrderBy(one => IsTunnel(one.Network.Description))
+                    .ThenBy(one => IsVirtual(one.Network.Description))
                     .ThenByDescending(one => route is not null && one.Addresses.Contains(route))
                     .ThenByDescending(one => IsWired(one.Network))
                     .ThenBy(one => one.Network.Name, StringComparer.OrdinalIgnoreCase)
@@ -50,16 +53,19 @@ public static class LocalNetworks
     }
 
     /// <summary>
-    /// The interface to use: the one named, while it is there, else the one traffic to the internet takes. A VPN
-    /// that takes all traffic is passed over for the interface it runs on.
+    /// The interface to use: the one named, while it is there, else the one traffic to the internet takes. Never a
+    /// VPN's unless it is named; one that takes all traffic is passed over for the interface it runs on.
     /// </summary>
     public static LocalNetwork? Choose(string? name)
     {
         var all = List();
         return string.IsNullOrWhiteSpace(name)
-            ? all.Count > 0 ? all[0] : null
+            ? all.FirstOrDefault(network => !IsTunnel(network.Description))
             : all.FirstOrDefault(network => network.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
     }
+
+    internal static bool IsTunnel(string description) =>
+        Tunnels.Any(name => description.Contains(name, StringComparison.OrdinalIgnoreCase));
 
     internal static bool IsVirtual(string description) =>
         VirtualAdapters.Any(name => description.Contains(name, StringComparison.OrdinalIgnoreCase));

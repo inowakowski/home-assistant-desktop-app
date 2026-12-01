@@ -18,6 +18,8 @@ HADA can talk to Home Assistant in three ways. They do not exclude each other, a
 | Works when the computer is away from home | Only if the broker can be reached from outside | Yes, through Home Assistant's outside address | Yes, through Home Assistant's outside address |
 | Home Assistant knows at once that the computer went away | Yes | Only when HADA was closed properly | Yes |
 
+To share the computer with Google Home, Alexa, Apple Home or SmartThings **without** Home Assistant, there is a way of its own beside these three: [Matter](matter.md), a test version. *Not released yet.*
+
 All three show the computer in Home Assistant as a device with entities that can be renamed and put in an area.
 
 ## What works through which connection

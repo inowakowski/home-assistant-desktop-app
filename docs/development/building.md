@@ -3,6 +3,7 @@
 ## What you need
 
 - [.NET SDK 10](https://dotnet.microsoft.com/download). The projects target .NET 10, and `global.json` pins SDK 10.0.401 or a newer feature band.
+- [Node.js](https://nodejs.org) 24 or newer, for the Matter bridge only. Without it everything else builds and runs, and the Matter page says that this copy came without it.
 - For running from build output: the .NET 10 runtime, which the SDK brings along. Self-contained builds don't need it.
 
 ## Build and test
@@ -12,6 +13,14 @@ dotnet build
 dotnet test
 ```
 
+The Matter bridge is built and tested apart from the solution. Its tests pair it with a Matter controller over this computer's own network:
+
+```powershell
+cd src/HADA.Matter
+npm ci
+npm run build
+npm test
+```
 
 ## Running during development
 
@@ -51,7 +60,7 @@ Tray command-line options:
 .\scripts\Publish-HADA.ps1
 ```
 
-This creates `artifacts\installer\HADA-<version>-x64.msi` and `HADA-<version>-arm64.msi`, and next to them the [portable](../getting-started/portable.md) `HADA-<version>-<x64|arm64>-portable.zip`; either computer can build both architectures. The GitHub workflow in `.github/workflows/build.yml` builds the same files and attaches them to each run. The installer project (WiX) is in `installer/` and is deliberately not part of the solution, so `dotnet build` stays fast.
+This creates `artifacts\installer\HADA-<version>-x64.msi` and `HADA-<version>-arm64.msi`, and next to them the [portable](../getting-started/portable.md) `HADA-<version>-<x64|arm64>-portable.zip`; either computer can build both architectures. The script bundles the Matter bridge and packs Node.js with it, in the version `src/HADA.Matter/runtime.json` pins: downloaded from nodejs.org the first time, checked against the checksum there, and kept in `artifacts\node`. When Node.js or matter.js publish a security fix, raise the version there (with the checksums from `SHASUMS256.txt`) or in `src/HADA.Matter/package.json`. The GitHub workflow in `.github/workflows/build.yml` builds the same files and attaches them to each run. The installer project (WiX) is in `installer/` and is deliberately not part of the solution, so `dotnet build` stays fast.
 
 The packages for [Linux](../getting-started/linux.md) are built in CI by `scripts/package-linux.sh` (an AppImage, a `.deb` and an `.rpm` for x64 and arm64), in the job `linux-packages`, which starts HADA from what it built, without a screen. Their names carry `-untested` until someone has tried them by hand, and the update check looks for both names (`HadaReleases.PackageNames`). The tests run on Windows, Ubuntu and macOS.
 

@@ -103,7 +103,7 @@ public sealed class MatterEngineTests : IAsyncDisposable
         Assert.Equal(first.GetProperty("passcode").GetInt32(), second.GetProperty("passcode").GetInt32());
         Assert.Equal(first.GetProperty("discriminator").GetInt32(), second.GetProperty("discriminator").GetInt32());
         Assert.Equal(first.GetProperty("serialNumber").GetString(), second.GetProperty("serialNumber").GetString());
-        Assert.Equal("keys", second.GetProperty("storage").GetString());
+        Assert.Equal("said last", second.GetProperty("storage").GetString());
     }
 
     [Fact]
@@ -436,6 +436,7 @@ public sealed class MatterEngineTests : IAsyncDisposable
         Assert.True(Bridge.IsDisposed);
         Assert.Equal(EngineConnectionState.Disconnected, _engine.State);
         Assert.False(await _engine.OpenPairingAsync(CancellationToken.None));
+        Assert.Equal("said last", _store.Load()!.Storage);
     }
 
     private async Task StartAsync(IEntityFilter? filter = null, bool waitForBridge = true)
@@ -560,11 +561,11 @@ public sealed class MatterEngineTests : IAsyncDisposable
             return Task.CompletedTask;
         }
 
-        public async Task<string?> ReadLineAsync(CancellationToken cancellationToken)
+        public async Task<string?> ReadLineAsync()
         {
             try
             {
-                return await _toEngine.Reader.ReadAsync(cancellationToken);
+                return await _toEngine.Reader.ReadAsync();
             }
             catch (ChannelClosedException)
             {
@@ -572,10 +573,19 @@ public sealed class MatterEngineTests : IAsyncDisposable
             }
         }
 
-        public ValueTask DisposeAsync()
+        /// <summary>Says goodbye as the bridge does: what it wants remembered is the last it says.</summary>
+        public void EndInput()
+        {
+            Say(new { type = "storage", data = "said last" });
+            End();
+        }
+
+        public void Kill() => End();
+
+        public void Dispose()
         {
             IsDisposed = true;
-            return ValueTask.CompletedTask;
+            End();
         }
     }
 }

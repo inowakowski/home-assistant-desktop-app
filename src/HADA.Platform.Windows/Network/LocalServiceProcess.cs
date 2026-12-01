@@ -94,6 +94,9 @@ public sealed partial class LocalServiceProcess : IDisposable
         return true;
     }
 
+    /// <summary>Ends the program, whatever it is doing.</summary>
+    public void Kill() => _job.Dispose();
+
     /// <summary>Closes the pipes and the job, which ends the program if it still runs.</summary>
     public void Dispose()
     {

@@ -75,6 +75,7 @@ plugins:
             Which connection to choose: Którą drogę połączenia wybrać
             MQTT engine: Silnik MQTT
             WebSocket engine: Silnik WebSocket
+            Matter (test version): Matter (wersja testowa)
             Automation examples: Przykłady automatyzacji
             Reference: Informacje
             Configuration: Konfiguracja
@@ -116,6 +117,7 @@ nav:
       - Which connection to choose: home-assistant/choosing.md
       - MQTT engine: home-assistant/mqtt.md
       - WebSocket engine: home-assistant/websocket.md
+      - Matter (test version): home-assistant/matter.md
       - Automation examples: home-assistant/examples.md
   - Reference:
       - Configuration: reference/configuration.md

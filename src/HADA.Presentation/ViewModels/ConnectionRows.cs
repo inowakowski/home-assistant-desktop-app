@@ -35,7 +35,7 @@ public sealed class ConnectionGroupViewModel(ConnectionWay way) : ObservableObje
     public Glyph Symbol { get; } = way switch
     {
         ConnectionWay.Mqtt => Glyph.Router,
-        ConnectionWay.Matter => Glyph.Wifi1,
+        ConnectionWay.Matter => Glyph.PlugConnected,
         _ => Glyph.HomeCheckmark,
     };
 

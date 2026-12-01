@@ -4,12 +4,21 @@ using System.Text;
 namespace HADA.Engine.Matter;
 
 /// <summary>The running bridge: JSON lines to it, JSON lines from it.</summary>
-public interface IMatterBridge : IAsyncDisposable
+public interface IMatterBridge : IDisposable
 {
     Task WriteLineAsync(string line, CancellationToken cancellationToken);
 
-    /// <summary>The next line; <see langword="null"/> when the bridge has ended.</summary>
-    Task<string?> ReadLineAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// The next line; <see langword="null"/> when the bridge has ended. It cannot be cancelled: the bridge ends when
+    /// it is asked to, and what it says last, such as what it wants remembered, must still be read.
+    /// </summary>
+    Task<string?> ReadLineAsync();
+
+    /// <summary>Asks the bridge to end, by ending its input.</summary>
+    void EndInput();
+
+    /// <summary>Ends the bridge whatever it is doing.</summary>
+    void Kill();
 
     /// <summary>The end of what it complained about outside its messages, such as why it crashed; usually empty.</summary>
     string Errors { get; }
@@ -116,8 +125,6 @@ public sealed class MatterBridgeLauncher(MatterBridgeFiles files) : IMatterBridg
 
     private sealed class RunningBridge : IMatterBridge
     {
-        private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(5);
-
         private readonly Process _process;
         private readonly MatterBridgeErrors _errors = new();
 
@@ -136,30 +143,35 @@ public sealed class MatterBridgeLauncher(MatterBridgeFiles files) : IMatterBridg
             await _process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        public async Task<string?> ReadLineAsync(CancellationToken cancellationToken) =>
-            await _process.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+        public Task<string?> ReadLineAsync() => _process.StandardOutput.ReadLineAsync();
 
-        /// <summary>Asks the bridge to end by closing its input, and ends it when it does not.</summary>
-        public async ValueTask DisposeAsync()
+        public void EndInput()
         {
             try
             {
                 _process.StandardInput.Close();
-                using var timeout = new CancellationTokenSource(StopTimeout);
-                await _process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is OperationCanceledException or IOException or InvalidOperationException)
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
             {
-                try
-                {
-                    _process.Kill(entireProcessTree: true);
-                }
-                catch (Exception killed) when (killed is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
-                {
-                    // Already gone.
-                }
+                // Already gone.
             }
+        }
 
+        public void Kill()
+        {
+            try
+            {
+                _process.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+            {
+                // Already gone.
+            }
+        }
+
+        public void Dispose()
+        {
+            Kill();
             _process.Dispose();
         }
     }
