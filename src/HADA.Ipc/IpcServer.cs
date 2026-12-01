@@ -342,7 +342,7 @@ public sealed partial class IpcServer(
             return new ErrorResponse(request.RequestId, IpcError.NotSupported, "This service does not offer the control API.");
         }
 
-        if (request is SaveSettingsRequest or TestConnectionRequest && !isElevatedAdministrator)
+        if (request is SaveSettingsRequest or TestConnectionRequest or MatterActionRequest && !isElevatedAdministrator)
         {
             LogUnauthorizedRequest(logger, clientName, request.GetType().Name);
             return new ErrorResponse(request.RequestId, IpcError.Unauthorized, "Changing settings requires an elevated administrator.");
@@ -365,6 +365,11 @@ public sealed partial class IpcServer(
                     request.RequestId, await control.SaveUpdateSettingsAsync(save.Updates, cancellationToken).ConfigureAwait(false)),
                 CheckForUpdateRequest => new UpdateCheckResponse(
                     request.RequestId, await control.CheckForUpdateAsync(cancellationToken).ConfigureAwait(false)),
+                GetMatterStatusRequest => new MatterStatusResponse(
+                    request.RequestId,
+                    WithoutCodes(await control.GetMatterStatusAsync(cancellationToken).ConfigureAwait(false), unless: isElevatedAdministrator)),
+                MatterActionRequest matter => new OperationResponse(
+                    request.RequestId, await control.RunMatterActionAsync(matter.Action, matter.App, cancellationToken).ConfigureAwait(false)),
                 TestConnectionRequest test => new OperationResponse(
                     request.RequestId, await control.TestConnectionAsync(test.Target, test.Settings, test.ServerId, cancellationToken).ConfigureAwait(false)),
                 _ => new ErrorResponse(request.RequestId, IpcError.NotSupported, $"Unsupported request '{request.GetType().Name}'."),
@@ -382,6 +387,10 @@ public sealed partial class IpcServer(
         LogSettingsSaveRequested(logger, clientName);
         return new OperationResponse(request.RequestId, await control!.SaveSettingsAsync(request.Settings, cancellationToken).ConfigureAwait(false));
     }
+
+    /// <summary>The codes let whoever has them add the computer to an app, for as long as that is allowed.</summary>
+    private static MatterStatus WithoutCodes(MatterStatus status, bool unless) =>
+        unless && status.PairingOpenUntil is not null ? status : status with { QrCode = null, ManualCode = null };
 
     /// <summary>Adds what only the IPC server knows: which trays are connected and which entities they registered.</summary>
     private async Task<ServiceStatus> AddIpcDetailsAsync(ServiceStatus status, CancellationToken cancellationToken)

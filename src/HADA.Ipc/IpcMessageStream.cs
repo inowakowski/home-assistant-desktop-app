@@ -23,9 +23,11 @@ public sealed class IpcMessageStream(Stream stream)
     /// version 7 several MQTT servers;
     /// version 8 several Home Assistants connected to directly, and what each connection is used for;
     /// version 9 whether a Home Assistant may be connected to unencrypted over the internet, its local address,
-    /// and signing in through Home Assistant.
+    /// and signing in through Home Assistant;
+    /// version 10 update settings saved on their own;
+    /// version 11 Matter.
     /// </summary>
-    public const int ProtocolVersion = 10;
+    public const int ProtocolVersion = 11;
 
     /// <summary>Caps how much memory a misbehaving peer can make the other side allocate.</summary>
     public const int MaxMessageBytes = 256 * 1024;

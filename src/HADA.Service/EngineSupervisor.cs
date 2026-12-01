@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HADA.Core.Abstractions;
 using HADA.Core.Entities;
+using HADA.Engine.Matter;
 using HADA.Engine.Mqtt;
 using HADA.Engine.WebSocket;
 using HADA.Ipc;
@@ -10,8 +11,8 @@ using Microsoft.Extensions.Options;
 namespace HADA.Service;
 
 /// <summary>
-/// Owns the communication engines: one per MQTT server, and one per Home Assistant connected to through its
-/// WebSocket API. Whenever an engine's settings or the set of disabled entities change, e.g. after settings are
+/// Owns the communication engines: one per MQTT server, one per Home Assistant connected to through its WebSocket
+/// API, and the one for Matter. Whenever an engine's settings or the set of disabled entities change, e.g. after settings are
 /// saved from the window, that engine is stopped and recreated with the new values; a server that was removed is
 /// disconnected from.
 /// </summary>
@@ -29,6 +30,9 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
     private readonly IOptionsMonitor<MqttServersOptions> _mqttServers;
     private readonly IOptionsMonitor<HaWebSocketOptions> _homeAssistantOptions;
     private readonly IOptionsMonitor<HomeAssistantServersOptions> _homeAssistantServers;
+    private readonly IOptionsMonitor<MatterOptions>? _matterOptions;
+    private readonly IMatterStateStore _matterState;
+    private readonly IMatterBridgeLauncher? _matterBridge;
     private readonly IOptionsMonitor<EntityOptions> _entityOptions;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger _logger;
@@ -39,6 +43,7 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
     // Replaced as a whole, so the status can be read while settings are applied.
     private volatile EngineSlot<MqttOptions>[] _mqtt = [];
     private volatile EngineSlot<HaWebSocketOptions>[] _homeAssistant = [];
+    private volatile EngineSlot<MatterOptions>[] _matter = [];
     private CancellationTokenSource? _pendingReload;
     private bool _stopped;
 
@@ -53,8 +58,14 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
         ILoggerFactory loggerFactory,
         TelemetryCache? telemetry = null,
         IMobileAppRegistrationStore? registrations = null,
-        INetworkLocation? networks = null)
+        INetworkLocation? networks = null,
+        IOptionsMonitor<MatterOptions>? matterOptions = null,
+        IMatterStateStore? matterState = null,
+        IMatterBridgeLauncher? matterBridge = null)
     {
+        _matterOptions = matterOptions;
+        _matterState = matterState ?? new InMemoryMatterStateStore();
+        _matterBridge = matterBridge;
         _networks = networks ?? UnknownNetworkLocation.Instance;
         _bus = bus;
         _registry = registry;
@@ -71,9 +82,15 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
         _logger = loggerFactory.CreateLogger<EngineSupervisor>();
     }
 
+    /// <summary>The Matter engine; <see langword="null"/> where HADA has none.</summary>
+    public MatterEngine? Matter => _matter.FirstOrDefault()?.Engine as MatterEngine;
+
+    /// <summary>Whether this copy of HADA came with what Matter needs.</summary>
+    public bool IncludesMatter => _matterBridge?.IsAvailable == true;
+
     /// <summary>
     /// One entry per MQTT server, then one per Home Assistant connected to directly; of either kind a single
-    /// unconfigured one when there is none.
+    /// unconfigured one when there is none. Then Matter, when it is switched on.
     /// </summary>
     public IReadOnlyList<EngineStatus> GetStatus()
     {
@@ -82,6 +99,11 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
         var statuses = new List<EngineStatus>(mqtt.Length + homeAssistant.Length);
         AddStatuses(statuses, MqttEngine.EngineName, mqtt, options => options.Name);
         AddStatuses(statuses, HaWebSocketEngine.EngineName, homeAssistant, options => options.Name);
+        if (_matter.FirstOrDefault() is { IsConfigured: true, Engine: { } matter })
+        {
+            statuses.Add(new EngineStatus(MatterEngine.EngineName, true, matter.State, Issue: matter.Issue));
+        }
+
         return statuses;
     }
 
@@ -112,6 +134,7 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
         AddRegistration(_mqttServers.OnChange(_ => ScheduleReload()));
         AddRegistration(_homeAssistantOptions.OnChange(_ => ScheduleReload()));
         AddRegistration(_homeAssistantServers.OnChange(_ => ScheduleReload()));
+        AddRegistration(_matterOptions?.OnChange(_ => ScheduleReload()));
         AddRegistration(_entityOptions.OnChange(_ => ScheduleReload()));
     }
 
@@ -143,7 +166,7 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
         }
     }
 
-    private IEnumerable<EngineSlot> AllSlots() => [.. _mqtt, .. _homeAssistant];
+    private IEnumerable<EngineSlot> AllSlots() => [.. _mqtt, .. _homeAssistant, .. _matter];
 
     private void AddRegistration(IDisposable? registration)
     {
@@ -193,6 +216,7 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
             var filter = _entityOptions.CurrentValue.ToFilter();
             var anyRecreated = await ApplyMqttAsync(filter, cancellationToken).ConfigureAwait(false);
             anyRecreated |= await ApplyHomeAssistantAsync(filter, cancellationToken).ConfigureAwait(false);
+            anyRecreated |= await ApplyMatterAsync(filter, cancellationToken).ConfigureAwait(false);
 
             if (anyRecreated && _telemetry is not null)
             {
@@ -251,6 +275,28 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
             .ConfigureAwait(false);
         _homeAssistant = slots;
         return anyRecreated;
+    }
+
+    /// <summary>The same for the one Matter engine, which every app that uses Matter shares.</summary>
+    private async Task<bool> ApplyMatterAsync(EntityFilter filter, CancellationToken cancellationToken)
+    {
+        if (_matterOptions is null || _matterBridge is null)
+        {
+            return false;
+        }
+
+        if (_matter.Length == 0)
+        {
+            _matter =
+            [
+                new EngineSlot<MatterOptions>(
+                    options => options.Enabled,
+                    (options, engineFilter) => new MatterEngine(
+                        _bus, _registry, Options.Create(options), _matterState, _matterBridge, _loggerFactory.CreateLogger<MatterEngine>(), engineFilter)),
+            ];
+        }
+
+        return await _matter[0].ApplyAsync(_matterOptions.CurrentValue, filter, _logger, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

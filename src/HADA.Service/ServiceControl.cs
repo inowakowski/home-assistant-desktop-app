@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Reflection;
 using HADA.Core.Abstractions;
+using HADA.Core.Entities;
 using HADA.Core.Models;
+using HADA.Engine.Matter;
 using HADA.Engine.Mqtt;
 using HADA.Engine.WebSocket;
 using HADA.Ipc;
@@ -30,7 +32,8 @@ public sealed partial class ServiceControl(
     LogBuffer logs,
     ILogger<ServiceControl> logger,
     UpdateChecker? updates = null,
-    MobileAppRegistrationStore? registrations = null) : IServiceControl
+    MobileAppRegistrationStore? registrations = null,
+    IOptionsMonitor<MatterOptions>? matterOptions = null) : IServiceControl
 {
     private const int MaxLogEntriesPerRequest = 50;
     private const int MaxTextLength = 256;
@@ -86,7 +89,8 @@ public sealed partial class ServiceControl(
             [.. entityOptions.CurrentValue.Disabled],
             CurrentCustomSensors(),
             [.. entityOptions.CurrentValue.Enabled],
-            new UpdateSettings(updateOptions.CurrentValue.CheckAutomatically, updateOptions.CurrentValue.IncludePrereleases)));
+            new UpdateSettings(updateOptions.CurrentValue.CheckAutomatically, updateOptions.CurrentValue.IncludePrereleases),
+            CurrentMatter()));
     }
 
     public Task<OperationResult> SaveSettingsAsync(SettingsUpdate settings, CancellationToken cancellationToken)
@@ -122,7 +126,9 @@ public sealed partial class ServiceControl(
         {
             lock (_saving)
             {
-                store.Save(stored with { Updates = store.Load().Updates });
+                // Saved by others, or by a window that knows nothing of Matter: what was there stays.
+                var before = store.Load();
+                store.Save(stored with { Updates = before.Updates, Matter = settings.Matter is { } matter ? Normalize(matter) : before.Matter });
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -170,6 +176,38 @@ public sealed partial class ServiceControl(
         storedSettings.Reload();
         LogUpdateSettingsSaved(logger, updates.CheckAutomatically, updates.IncludePrereleases);
         return Task.FromResult(new OperationResult(true));
+    }
+
+    public Task<MatterStatus> GetMatterStatusAsync(CancellationToken cancellationToken)
+    {
+        if (engines.Matter is not { } matter)
+        {
+            return Task.FromResult(new MatterStatus(engines.IncludesMatter, EngineConnectionState.Disconnected, null, []));
+        }
+
+        var status = matter.Status;
+        return Task.FromResult(new MatterStatus(
+            engines.IncludesMatter,
+            matter.State,
+            matter.Issue,
+            [.. status.Apps.Select(app => new MatterAppStatus(app.Index, app.VendorId, app.Label))],
+            status.PairingOpenUntil,
+            status.QrCode,
+            status.ManualCode,
+            status.Network));
+    }
+
+    public async Task<OperationResult> RunMatterActionAsync(MatterAction action, int? app, CancellationToken cancellationToken)
+    {
+        var done = engines.Matter is { } matter && action switch
+        {
+            MatterAction.OpenPairing => await matter.OpenPairingAsync(cancellationToken).ConfigureAwait(false),
+            MatterAction.ClosePairing => await matter.ClosePairingAsync(cancellationToken).ConfigureAwait(false),
+            MatterAction.RemoveApp when app is { } index => await matter.RemoveAppAsync(index, cancellationToken).ConfigureAwait(false),
+            _ => false,
+        };
+        LogMatterAction(logger, action, done);
+        return done ? new OperationResult(true) : new OperationResult(false, "Matter is not running.");
     }
 
     public async Task<OperationResult> TestConnectionAsync(
@@ -252,7 +290,44 @@ public sealed partial class ServiceControl(
             return "Too many entities are switched on or off.";
         }
 
+        if (settings.Matter is { } matter && ValidateMatter(matter) is { } matterError)
+        {
+            return matterError;
+        }
+
         return CustomSensorRules.Validate([.. settings.CustomSensors.Select(sensor => sensor.Normalize())]);
+    }
+
+    private static string? ValidateMatter(MatterSettings matter)
+    {
+        if (matter.Port is < 1024 or > 65535)
+        {
+            return "The Matter port must be between 1024 and 65535.";
+        }
+
+        if (matter.DeviceName is null || matter.DeviceName.Trim().Length > MatterSettings.MaxNameLength || matter.DeviceName.Any(char.IsControl))
+        {
+            return $"The computer's name for Matter must be at most {MatterSettings.MaxNameLength} characters long.";
+        }
+
+        if (matter.NetworkInterface is null || matter.NetworkInterface.Length > MaxTextLength)
+        {
+            return $"Text settings must be at most {MaxTextLength} characters long.";
+        }
+
+        return matter.Sharing is null || !Enum.IsDefined(matter.Sharing.Volume) ? "What is shared through Matter is missing." : null;
+    }
+
+    private static MatterSettings Normalize(MatterSettings matter) =>
+        matter with { DeviceName = matter.DeviceName.Trim(), NetworkInterface = matter.NetworkInterface.Trim() };
+
+    private MatterSettings CurrentMatter()
+    {
+        var options = matterOptions?.CurrentValue ?? new MatterOptions();
+        return new MatterSettings(options.Enabled, options.DeviceName ?? string.Empty, options.Port, options.NetworkInterface ?? string.Empty)
+        {
+            Sharing = options.ToSharing(),
+        };
     }
 
     /// <summary>Each server by itself, and then what they must not have in common.</summary>
@@ -609,6 +684,9 @@ public sealed partial class ServiceControl(
         public int GetHashCode((string BaseUrl, string DeviceId) key) =>
             HashCode.Combine(key.BaseUrl.ToUpperInvariant(), key.DeviceId.ToUpperInvariant());
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Matter: {Action} was asked for in the window; done: {Done}.")]
+    private static partial void LogMatterAction(ILogger logger, MatterAction action, bool done);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Settings saved to {Path}.")]
     private static partial void LogSettingsSaved(ILogger logger, string path);

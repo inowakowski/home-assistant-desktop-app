@@ -1,4 +1,5 @@
 using System.Globalization;
+using HADA.Engine.Matter;
 using HADA.Ipc;
 
 namespace HADA.Service.Settings;
@@ -112,6 +113,23 @@ public sealed class StoredSettingsConfigurationProvider(SettingsStore store) : C
             data[$"{UpdateOptions.SectionName}:{nameof(UpdateOptions.IncludePrereleases)}"] = updates.IncludePrereleases ? "true" : "false";
         }
 
+        if (settings.Matter is { } matter)
+        {
+            const string Prefix = MatterOptions.SectionName + ":";
+            data[Prefix + nameof(MatterOptions.Enabled)] = Text(matter.Enabled);
+            data[Prefix + nameof(MatterOptions.DeviceName)] = matter.DeviceName;
+            data[Prefix + nameof(MatterOptions.Port)] = matter.Port.ToString(CultureInfo.InvariantCulture);
+            data[Prefix + nameof(MatterOptions.NetworkInterface)] = matter.NetworkInterface;
+            data[Prefix + nameof(MatterOptions.ShareControls)] = Text(matter.Sharing.Controls);
+            data[Prefix + nameof(MatterOptions.ShareSensors)] = Text(matter.Sharing.Sensors);
+            data[Prefix + nameof(MatterOptions.ShareButtons)] = Text(matter.Sharing.Buttons);
+            data[Prefix + nameof(MatterOptions.SharePowerButtons)] = Text(matter.Sharing.PowerButtons);
+            data[Prefix + nameof(MatterOptions.ShareQuickActions)] = Text(matter.Sharing.QuickActions);
+            data[Prefix + nameof(MatterOptions.Volume)] = matter.Sharing.Volume.ToString();
+        }
+
         return data;
+
+        static string Text(bool value) => value ? "true" : "false";
     }
 }

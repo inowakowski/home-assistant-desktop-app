@@ -51,6 +51,8 @@ public sealed record StoredSettings
     public IReadOnlyList<CustomSensorDefinition>? CustomSensors { get; init; }
 
     public UpdateSettings? Updates { get; init; }
+
+    public MatterSettings? Matter { get; init; }
 }
 
 /// <summary>What <see cref="SettingsStore.SecureFolder"/> found.</summary>

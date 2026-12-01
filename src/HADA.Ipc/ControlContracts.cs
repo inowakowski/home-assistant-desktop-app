@@ -60,7 +60,7 @@ public sealed record UpdateCheckResult(
 /// <param name="IncludePrereleases">Whether versions marked as pre-releases count as newer versions.</param>
 public sealed record UpdateSettings(bool CheckAutomatically = true, bool IncludePrereleases = false);
 
-/// <param name="Name"><c>mqtt</c> or <c>websocket</c>.</param>
+/// <param name="Name"><c>mqtt</c>, <c>websocket</c> or <c>matter</c>.</param>
 /// <param name="ServerId">Which of the servers of that kind this is: the id of its settings.</param>
 /// <param name="ServerName">What the user calls that server; empty when it has no name.</param>
 /// <param name="Issue">
@@ -178,6 +178,66 @@ public sealed record HomeAssistantServerSnapshot(HomeAssistantSettings Settings,
 
 public sealed record HomeAssistantServerUpdate(HomeAssistantSettings Settings, SecretUpdate AccessToken);
 
+/// <summary>
+/// How this computer is shared through Matter with apps such as Google Home, without Home Assistant. Off unless the
+/// user switched it on: the computer then listens on the local network.
+/// </summary>
+/// <param name="DeviceName">What the computer is called in the apps; its own name when empty.</param>
+/// <param name="NetworkInterface">The network interface to announce the computer on; chosen by HADA when empty.</param>
+public sealed record MatterSettings(
+    bool Enabled = false,
+    string DeviceName = "",
+    int Port = MatterSettings.DefaultPort,
+    string NetworkInterface = "")
+{
+    public const int DefaultPort = 5540;
+
+    /// <summary>The longest name a Matter device can have.</summary>
+    public const int MaxNameLength = 32;
+
+    /// <summary>What is shared.</summary>
+    public MatterSharing Sharing { get; init; } = new();
+}
+
+/// <summary>An app the computer was added to through Matter.</summary>
+/// <param name="Index">What it is removed by.</param>
+/// <param name="VendorId">Whose it is, e.g. 0x6006 for Google.</param>
+/// <param name="Label">What it calls itself; often empty.</param>
+public sealed record MatterAppStatus(int Index, int VendorId, string Label);
+
+/// <param name="IsIncluded">Whether this copy of HADA came with what Matter needs.</param>
+/// <param name="PairingOpenUntil">Until when the computer can be added to an app; <see langword="null"/> when it cannot.</param>
+/// <param name="QrCode">
+/// What the QR code to scan contains, told to administrators only and only while the computer can be added:
+/// whoever has it can add the computer to an app of theirs.
+/// </param>
+/// <param name="ManualCode">The same as a number to type in.</param>
+/// <param name="Network">The network interface the computer is announced on.</param>
+public sealed record MatterStatus(
+    bool IsIncluded,
+    EngineConnectionState State,
+    string? Issue,
+    IReadOnlyList<MatterAppStatus> Apps,
+    DateTimeOffset? PairingOpenUntil = null,
+    string? QrCode = null,
+    string? ManualCode = null,
+    string? Network = null)
+{
+    // Never let the codes end up in logs through the record's generated ToString.
+    public override string ToString() => $"MatterStatus {{ State = {State}, Apps = {Apps.Count} }}";
+}
+
+public enum MatterAction
+{
+    /// <summary>Lets the computer be added to an app for a quarter of an hour.</summary>
+    OpenPairing,
+
+    ClosePairing,
+
+    /// <summary>Takes the computer out of an app, which can then not reach it any more.</summary>
+    RemoveApp,
+}
+
 /// <summary>Effective settings as shown to clients. Secrets are never sent back, only whether one is set.</summary>
 /// <param name="EnabledEntities">The off-by-default entities that were switched on.</param>
 public sealed record SettingsSnapshot(
@@ -186,7 +246,8 @@ public sealed record SettingsSnapshot(
     IReadOnlyList<string> DisabledEntities,
     IReadOnlyList<CustomSensorDefinition> CustomSensors,
     IReadOnlyList<string> EnabledEntities,
-    UpdateSettings Updates);
+    UpdateSettings Updates,
+    MatterSettings Matter);
 
 public enum SecretChange
 {
@@ -206,12 +267,14 @@ public sealed record SecretUpdate(SecretChange Change, string? Value = null)
 /// <summary>The settings an elevated administrator saves. How updates are looked for is saved on its own, by anyone.</summary>
 /// <param name="MqttServers">Every server there should be; one that is left out is forgotten, with its password.</param>
 /// <param name="HomeAssistantServers">Likewise: one that is left out is forgotten, with its access token.</param>
+/// <param name="Matter"><see langword="null"/> to leave them as they are, as a window without them does.</param>
 public sealed record SettingsUpdate(
     IReadOnlyList<MqttServerUpdate> MqttServers,
     IReadOnlyList<HomeAssistantServerUpdate> HomeAssistantServers,
     IReadOnlyList<string> DisabledEntities,
     IReadOnlyList<CustomSensorDefinition> CustomSensors,
-    IReadOnlyList<string> EnabledEntities);
+    IReadOnlyList<string> EnabledEntities,
+    MatterSettings? Matter = null);
 
 public enum ConnectionTarget
 {
@@ -254,4 +317,11 @@ public interface IServiceControl
 
     /// <summary>Looks for a newer version now. Open to every signed-in user, so implementations must not let it be used to flood anyone.</summary>
     Task<UpdateCheckResult> CheckForUpdateAsync(CancellationToken cancellationToken);
+
+    /// <summary>How Matter is doing, with the codes to add the computer to an app; the IPC server keeps those from all but administrators.</summary>
+    Task<MatterStatus> GetMatterStatusAsync(CancellationToken cancellationToken);
+
+    /// <summary>Decides who can control this computer through Matter, so it requires an elevated administrator.</summary>
+    /// <param name="app">Which app to remove, by its <see cref="MatterAppStatus.Index"/>.</param>
+    Task<OperationResult> RunMatterActionAsync(MatterAction action, int? app, CancellationToken cancellationToken);
 }
