@@ -23,6 +23,8 @@
     <PackageReference Include="FluentIcons.Avalonia" Version="2.1.344" />
     <!-- The agent of Linux and macOS runs the session's sensors as the tray app does on Windows. -->
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.12" />
+    <!-- The code a phone scans to add the computer to an app through Matter. -->
+    <PackageReference Include="QRCoder" Version="1.9.0" />
   </ItemGroup>
 
   <ItemGroup>

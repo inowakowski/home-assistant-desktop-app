@@ -13,11 +13,16 @@ public sealed class OverviewViewModel : ObservableObject
 {
     private const string MqttEngineName = "mqtt";
     private const string HomeAssistantEngineName = "websocket";
+    private const string MatterEngineName = "matter";
+
+    /// <summary>Matter runs, and the computer is in no app yet: something to do, and nothing wrong.</summary>
+    private const string NotPairedIssue = "matter_not_paired";
 
     private readonly Action<string> _navigate;
     private readonly StatusCardViewModel _service;
     private readonly List<StatusCardViewModel> _mqtt = [];
     private readonly List<StatusCardViewModel> _homeAssistant = [];
+    private readonly List<StatusCardViewModel> _matter = [];
     private readonly StatusCardViewModel _tray;
     private string? _servers;
     private bool _hasNoEntities = true;
@@ -103,7 +108,9 @@ public sealed class OverviewViewModel : ObservableObject
             Loc.Format("Status_Version", status.Version.Split('+')[0], status.StartedAt.LocalDateTime));
         var servers = status.Engines.Where(engine => engine.Name == MqttEngineName).ToList();
         var homeAssistants = status.Engines.Where(engine => engine.Name == HomeAssistantEngineName).ToList();
+        var matter = status.Engines.Where(engine => engine.Name == MatterEngineName).ToList();
         ShowServers(servers, homeAssistants);
+        ShowMatter(matter);
         for (var i = 0; i < servers.Count; i++)
         {
             UpdateEngine(_mqtt[i], servers[i]);
@@ -114,7 +121,12 @@ public sealed class OverviewViewModel : ObservableObject
             UpdateEngine(_homeAssistant[i], homeAssistants[i]);
         }
 
-        ShowConnections(servers, homeAssistants);
+        for (var i = 0; i < matter.Count; i++)
+        {
+            UpdateEngine(_matter[i], matter[i]);
+        }
+
+        ShowConnections(servers, homeAssistants, matter);
 
         var trayCount = status.SensorClients.Count;
         _tray.Set(
@@ -163,13 +175,17 @@ public sealed class OverviewViewModel : ObservableObject
     /// Groups the servers that are set up by the way they connect, and tells the notice which of them need the
     /// user: one that does not connect, and one connected but not doing all it is set up to do.
     /// </summary>
-    private void ShowConnections(IReadOnlyList<EngineStatus> mqtt, IReadOnlyList<EngineStatus> homeAssistants)
+    private void ShowConnections(IReadOnlyList<EngineStatus> mqtt, IReadOnlyList<EngineStatus> homeAssistants, IReadOnlyList<EngineStatus> matter)
     {
         var states = new Dictionary<string, (EngineStatus Engine, StatusCardViewModel Card)>(StringComparer.Ordinal);
         var problems = new List<ConnectionProblem>();
         var groups = new List<(ConnectionWay Way, List<(EngineStatus Engine, StatusCardViewModel Card)> Servers)>();
         foreach (var (way, engines, cards) in (IEnumerable<(ConnectionWay, IReadOnlyList<EngineStatus>, List<StatusCardViewModel>)>)
-            [(ConnectionWay.Mqtt, mqtt, _mqtt), (ConnectionWay.HomeAssistant, homeAssistants, _homeAssistant)])
+            [
+                (ConnectionWay.Mqtt, mqtt, _mqtt),
+                (ConnectionWay.HomeAssistant, homeAssistants, _homeAssistant),
+                (ConnectionWay.Matter, matter, _matter),
+            ])
         {
             var configured = new List<(EngineStatus Engine, StatusCardViewModel Card)>();
             for (var i = 0; i < engines.Count; i++)
@@ -182,14 +198,15 @@ public sealed class OverviewViewModel : ObservableObject
 
                 configured.Add((engines[i], cards[i]));
                 if (engines[i].State == EngineConnectionState.Faulted
-                    || (engines[i].State == EngineConnectionState.Connected && engines[i].Issue is { Length: > 0 }))
+                    || (engines[i].State == EngineConnectionState.Connected && engines[i].Issue is { Length: > 0 } and not NotPairedIssue))
                 {
+                    var group = new ConnectionGroupViewModel(way);
                     problems.Add(new ConnectionProblem(
                         $"{StateKey(way, engines[i].ServerId)}\t{engines[i].State}\t{engines[i].Issue}",
                         ServerName(way, engines[i]),
-                        Loc.Get(way == ConnectionWay.Mqtt ? "Card_Mqtt" : "Connections_GroupDirect"),
+                        way == ConnectionWay.Mqtt ? Loc.Get("Card_Mqtt") : group.Title,
                         cards[i].Detail,
-                        $"connections#{(way == ConnectionWay.Mqtt ? "mqtt" : "ha")}={engines[i].ServerId}"));
+                        $"connections#{group.TargetOf(engines[i].ServerId ?? string.Empty)}"));
                 }
             }
 
@@ -215,7 +232,7 @@ public sealed class OverviewViewModel : ObservableObject
                     item.Servers,
                     server => server.Engine.ServerId ?? string.Empty,
                     row => row.Id,
-                    id => new ConnectionRowViewModel(id, () => _navigate($"connections#{(group.IsMqtt ? "mqtt" : "ha")}={id}")),
+                    id => new ConnectionRowViewModel(id, () => _navigate($"connections#{group.TargetOf(id)}")),
                     (row, server) => row.Set(ServerName(group.Way, server.Engine), string.Empty, server.Card.Text, server.Card.Kind));
             });
         OnPropertyChanged(nameof(HasNoConnections));
@@ -226,7 +243,20 @@ public sealed class OverviewViewModel : ObservableObject
 
     private static string ServerName(ConnectionWay way, EngineStatus engine) =>
         engine.ServerName is { Length: > 0 } name ? name
-        : Loc.Get(way == ConnectionWay.Mqtt ? "Connections_UnnamedMqtt" : "Connections_UnnamedHa");
+        : Loc.Get(way switch
+        {
+            ConnectionWay.Mqtt => "Connections_UnnamedMqtt",
+            ConnectionWay.Matter => "Matter_Row",
+            _ => "Connections_UnnamedHa",
+        });
+
+    private void ShowMatter(IReadOnlyList<EngineStatus> matter)
+    {
+        if (_matter.Count != matter.Count)
+        {
+            AddCards(_matter, matter, "Connections_GroupMatter", "Connections_GroupMatter", Glyph.Wifi1, "connections#matter", "connections#matter");
+        }
+    }
 
     /// <summary>
     /// Puts up a card for each MQTT server and each Home Assistant, when the servers are not the ones there are

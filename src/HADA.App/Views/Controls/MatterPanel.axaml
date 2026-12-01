@@ -1,0 +1,320 @@
+<!--
+    Matter's page on Connections: on or off, adding the computer to an app, the apps it is in, what is shared, and
+    what will not be seen in which app. Its DataContext is the MatterViewModel.
+-->
+<UserControl
+    x:Class="HADA.App.Views.Controls.MatterPanel"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:c="using:HADA.App.Views.Controls"
+    xmlns:fi="using:FluentIcons.Avalonia"
+    xmlns:l="using:HADA.App.Localization"
+    xmlns:p="using:HADA.Presentation.ViewModels"
+    xmlns:v="using:HADA.App.Views"
+    x:DataType="p:MatterViewModel">
+    <StackPanel Spacing="12">
+
+        <Border Padding="18,14" Classes="card" IsVisible="{Binding IsMissing}">
+            <TextBlock Classes="secondary" Text="{l:Tr Matter_NotIncluded}" TextWrapping="Wrap" />
+        </Border>
+
+        <Border
+            Background="{Binding Feedback.Severity, Converter={StaticResource SeverityBrush}}"
+            BorderBrush="{Binding Feedback.Severity, Converter={StaticResource SeverityBrush}, ConverterParameter=edge}"
+            Classes="message"
+            IsVisible="{Binding Feedback.IsOpen}">
+            <StackPanel>
+                <TextBlock Classes="strong" Text="{Binding Feedback.Title}" />
+                <TextBlock Text="{Binding Feedback.Message}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <!--  On or off.  -->
+        <Border Classes="card" IsEnabled="{Binding Settings.CanEdit}">
+            <Border Classes="settingRow last">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                        <TextBlock Classes="strong" Text="{l:Tr Matter_Enable}" TextWrapping="Wrap" />
+                        <TextBlock Classes="caption secondary" Text="{l:Tr Matter_EnableHint}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch
+                        Grid.Column="1"
+                        MinWidth="0"
+                        AutomationProperties.Name="{l:Tr Matter_Enable}"
+                        IsChecked="{Binding Form.Enabled}"
+                        OffContent="{l:Tr Common_Off}"
+                        OnContent="{l:Tr Common_On}" />
+                </Grid>
+            </Border>
+        </Border>
+
+        <!--  What has to be there first, above all that HADA is not certified.  -->
+        <Border Padding="16,12" Classes="card">
+            <Grid ColumnDefinitions="Auto,*">
+                <fi:FluentIcon
+                    VerticalAlignment="Top"
+                    FontSize="22"
+                    Foreground="{DynamicResource HadaWarningIconBrush}"
+                    Icon="Info" />
+                <StackPanel Grid.Column="1" Margin="14,0,0,0" Spacing="6">
+                    <TextBlock Classes="strong" Text="{l:Tr Matter_BeforeTitle}" />
+                    <TextBlock Classes="secondary" Text="{l:Tr Matter_Before1}" TextWrapping="Wrap" />
+                    <TextBlock Classes="secondary" Text="{l:Tr Matter_Before2}" TextWrapping="Wrap" />
+                    <TextBlock Classes="secondary" Text="{Binding NetworkHint}" TextWrapping="Wrap" />
+                    <Button
+                        Margin="0,4,0,0"
+                        Command="{Binding OpenGuideCommand}"
+                        Content="{l:Tr Matter_Guide}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!--  Adding it to an app.  -->
+        <Border Padding="0,0,0,14" Classes="card">
+            <StackPanel>
+                <TextBlock Classes="sectionTitle" Text="{l:Tr Matter_PairTitle}" />
+                <StackPanel Margin="18,4,18,0" Spacing="10">
+                    <TextBlock Classes="secondary" Text="{l:Tr Matter_PairHint}" TextWrapping="Wrap" />
+                    <TextBlock
+                        Classes="secondary"
+                        IsVisible="{Binding !IsOn}"
+                        Text="{l:Tr Matter_PairSaveFirst}"
+                        TextWrapping="Wrap" />
+                    <Button
+                        Classes="accent"
+                        Command="{Binding OpenPairingCommand}"
+                        Content="{l:Tr Matter_PairStart}"
+                        IsVisible="{Binding !IsPairing}" />
+                    <StackPanel IsVisible="{Binding IsPairing}" Spacing="10">
+                        <TextBlock Classes="strong" Text="{Binding PairingText}" />
+                        <TextBlock
+                            Classes="secondary"
+                            IsVisible="{Binding HidesCodes}"
+                            Text="{l:Tr Matter_PairLocked}"
+                            TextWrapping="Wrap" />
+                        <StackPanel IsVisible="{Binding ShowsCodes}" Spacing="10">
+                            <TextBlock Text="{l:Tr Matter_PairScan}" TextWrapping="Wrap" />
+                            <c:QrCodeView
+                                Width="232"
+                                Height="232"
+                                HorizontalAlignment="Left"
+                                AutomationProperties.Name="{l:Tr Matter_PairScan}"
+                                Text="{Binding QrText}" />
+                            <TextBlock Text="{l:Tr Matter_PairType}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <SelectableTextBlock
+                                    VerticalAlignment="Center"
+                                    FontSize="20"
+                                    FontWeight="SemiBold"
+                                    Text="{Binding ManualCode}" />
+                                <Button Command="{Binding CopyCodeCommand}" Content="{l:Tr Matter_PairCopy}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <Button Command="{Binding ClosePairingCommand}" Content="{l:Tr Matter_PairStop}" />
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!--  The apps it is in.  -->
+        <Border Padding="0,0,0,4" Classes="card">
+            <StackPanel>
+                <TextBlock Classes="sectionTitle" Text="{l:Tr Matter_AppsTitle}" />
+                <TextBlock
+                    Margin="18,0,18,10"
+                    Classes="secondary"
+                    IsVisible="{Binding HasNoApps}"
+                    Text="{l:Tr Matter_NoApps}" />
+                <ItemsControl ItemsSource="{Binding Apps}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="p:MatterAppViewModel">
+                            <Border Classes="tableRow">
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock VerticalAlignment="Center" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Command="{Binding RemoveCommand}"
+                                            Content="{l:Tr Matter_Remove}"
+                                            IsVisible="{Binding !IsConfirming}" />
+                                    </Grid>
+                                    <StackPanel IsVisible="{Binding IsConfirming}" Spacing="8">
+                                        <TextBlock Classes="secondary" Text="{l:Tr Matter_RemoveConfirm}" TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Command="{Binding ConfirmCommand}" Content="{l:Tr Matter_RemoveYes}" />
+                                            <Button Command="{Binding CancelCommand}" Content="{l:Tr Matter_Cancel}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!--  What is shared.  -->
+        <Border Padding="0,0,0,10" Classes="card" IsEnabled="{Binding Settings.CanEdit}">
+            <StackPanel DataContext="{Binding Form}" x:DataType="p:MatterFormViewModel">
+                <TextBlock Classes="sectionTitle" Text="{l:Tr Matter_ShareTitle}" />
+                <TextBlock
+                    Margin="18,0,18,6"
+                    Classes="secondary"
+                    Text="{l:Tr Matter_ShareHint}"
+                    TextWrapping="Wrap" />
+                <StackPanel Margin="18,0" Spacing="2">
+                    <CheckBox Content="{l:Tr Matter_ShareControls}" IsChecked="{Binding ShareControls}" />
+                    <CheckBox Content="{l:Tr Matter_ShareSensors}" IsChecked="{Binding ShareSensors}" />
+                    <CheckBox Content="{l:Tr Matter_ShareButtons}" IsChecked="{Binding ShareButtons}" />
+                    <CheckBox Content="{l:Tr Matter_ShareQuickActions}" IsChecked="{Binding ShareQuickActions}" />
+                    <CheckBox Content="{l:Tr Matter_SharePower}" IsChecked="{Binding SharePowerButtons}" />
+                    <TextBlock
+                        Margin="28,0,0,6"
+                        Classes="caption secondary"
+                        Text="{l:Tr Matter_SharePowerHint}"
+                        TextWrapping="Wrap" />
+                    <CheckBox Content="{l:Tr Matter_VolumeAsDimmer}" IsChecked="{Binding VolumeAsDimmer}" />
+                    <TextBlock
+                        Margin="28,0,0,0"
+                        Classes="caption secondary"
+                        Text="{l:Tr Matter_VolumeAsDimmerHint}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!--  What will not be seen in which app: a line per app, and the table for who wants to know exactly.  -->
+        <Border Padding="0,0,0,10" Classes="card">
+            <StackPanel>
+                <TextBlock Classes="sectionTitle" Text="{l:Tr Matter_WhereTitle}" />
+                <StackPanel Margin="18,0" Spacing="6">
+                    <TextBlock Classes="secondary" Text="{l:Tr Matter_WhereHint}" TextWrapping="Wrap" />
+                    <TextBlock Classes="strong" Text="{Binding Summary}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding Missing}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="p:ReachNote">
+                                <TextBlock Margin="0,2,0,4" Classes="secondary" TextWrapping="Wrap">
+                                    <!--  On one line: a line break between runs would show as a space.  -->
+                                    <Run FontWeight="SemiBold" Text="{Binding Connection}" /><Run Text=" " /><Run Text="{Binding Text}" />
+                                </TextBlock>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <Expander
+                    Margin="18,4"
+                    HorizontalAlignment="Stretch"
+                    Header="{l:Tr Matter_Table}">
+                    <StackPanel>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <ItemsControl
+                                Grid.Column="1"
+                                Margin="0,0,0,4"
+                                ItemsSource="{Binding AppNames}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <TextBlock
+                                            Width="76"
+                                            Classes="caption secondary"
+                                            Text="{Binding}"
+                                            TextAlignment="Center"
+                                            TextWrapping="Wrap" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding Reach}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="p:MatterReachViewModel">
+                                    <Border Padding="0,5" Classes="tableRow" Classes.disabled="{Binding !IsShared}">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock
+                                                    Classes="caption tertiary"
+                                                    Text="{Binding Kind}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <ItemsControl
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                ItemsSource="{Binding Marks}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="p:MatterMark">
+                                                        <TextBlock
+                                                            Width="76"
+                                                            AutomationProperties.Name="{Binding Description}"
+                                                            Classes.tertiary="{Binding IsNo}"
+                                                            Text="{Binding Text}"
+                                                            TextAlignment="Center"
+                                                            ToolTip.Tip="{Binding Description}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Expander>
+            </StackPanel>
+        </Border>
+
+        <Expander
+            HorizontalAlignment="Stretch"
+            Header="{l:Tr Field_Advanced}"
+            IsEnabled="{Binding Settings.CanEdit}">
+            <StackPanel DataContext="{Binding Form}" x:DataType="p:MatterFormViewModel">
+                <v:FieldRow>
+                    <TextBlock Classes="label" Text="{l:Tr Matter_DeviceName}" />
+                    <TextBox
+                        Grid.Column="1"
+                        MaxLength="32"
+                        PlaceholderText="{Binding MachineNamePlaceholder}"
+                        Text="{Binding DeviceName}" />
+                </v:FieldRow>
+                <v:FieldRow>
+                    <TextBlock Classes="label" Text="{l:Tr Matter_Network}" />
+                    <StackPanel Grid.Column="1" Spacing="6">
+                        <ComboBox
+                            HorizontalAlignment="Stretch"
+                            ItemsSource="{Binding Networks}"
+                            SelectedItem="{Binding Network}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="p:MatterNetworkOption">
+                                    <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Classes="caption secondary" Text="{l:Tr Matter_NetworkHint}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </v:FieldRow>
+                <v:FieldRow>
+                    <TextBlock Classes="label" Text="{l:Tr Matter_Port}" />
+                    <StackPanel Grid.Column="1" Spacing="6">
+                        <NumericUpDown
+                            Width="140"
+                            HorizontalAlignment="Left"
+                            FormatString="0"
+                            Maximum="65535"
+                            Minimum="1024"
+                            ShowButtonSpinner="False"
+                            Value="{Binding Port}" />
+                        <TextBlock Classes="caption secondary" Text="{l:Tr Matter_PortHint}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </v:FieldRow>
+            </StackPanel>
+        </Expander>
+    </StackPanel>
+</UserControl>

@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\HADA.Core\HADA.Core.csproj" />
+    <ProjectReference Include="..\..\src\HADA.Engine.Matter\HADA.Engine.Matter.csproj" />
     <ProjectReference Include="..\..\src\HADA.Engine.Mqtt\HADA.Engine.Mqtt.csproj" />
     <ProjectReference Include="..\..\src\HADA.Engine.WebSocket\HADA.Engine.WebSocket.csproj" />
     <ProjectReference Include="..\..\src\HADA.Ipc\HADA.Ipc.csproj" />
