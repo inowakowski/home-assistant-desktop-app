@@ -217,11 +217,23 @@ async function openPairing() {
         return;
     }
 
+    // Opened anew, also when an app the computer is in has opened it to add it to another: the codes are the user's here.
+    if (isPairingOpen()) {
+        await node.env.get(DeviceCommissioner).endCommissioning();
+    }
+
     await node.act(agent => agent.commissioning.enterCommissionableMode());
-    // Closed by the timer here, and not only by Matter's own, which leaves an unpaired device open for 48 hours.
-    clearTimeout(pairingTimer);
-    pairingTimer = setTimeout(() => closePairing().catch(() => {}), PAIRING_MINUTES * 60_000);
-    pairingEndsAt = new Date(Date.now() + PAIRING_MINUTES * 60_000).toISOString();
+    clearInterval(pairingTimer);
+    const ends = Date.now() + PAIRING_MINUTES * 60_000;
+    pairingEndsAt = new Date(ends).toISOString();
+
+    // Closed here, and not only by Matter, which leaves a device that is in no app yet open for 48 hours. Matter closes
+    // it earlier by itself when someone keeps trying wrong codes, which is told as well.
+    pairingTimer = setInterval(() => {
+        if (Date.now() >= ends || !isPairingOpen()) {
+            closePairing().catch(error => send({ type: "log", severity: "error", text: problem(error) }));
+        }
+    }, 1000);
     sendStatus();
 }
 
@@ -239,7 +251,7 @@ function isPairingOpen() {
 }
 
 function forgetPairing() {
-    clearTimeout(pairingTimer);
+    clearInterval(pairingTimer);
     pairingTimer = undefined;
     pairingEndsAt = undefined;
 }

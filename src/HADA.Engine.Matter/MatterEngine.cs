@@ -52,6 +52,8 @@ public sealed partial class MatterEngine : ICommunicationEngine
     /// <summary>A device whose entity has not been seen for this long is gone, not just late.</summary>
     private static readonly TimeSpan ForgetDevicesAfter = TimeSpan.FromDays(30);
 
+    private const int MaxLogLength = 1000;
+
     private static readonly TimeSpan MaxRestartDelay = TimeSpan.FromMinutes(5);
 
     /// <summary>How long the bridge has to say goodbye to the apps and hand over what it wants remembered.</summary>
@@ -485,8 +487,13 @@ public sealed partial class MatterEngine : ICommunicationEngine
                 _status = _status with { Apps = apps, PairingOpenUntil = message.PairingOpenUntil };
                 break;
 
+            // Of something there is, so that what is waiting to be carried out has an end.
             case "command" when message.Id is { } id:
-                Collect(id, message);
+                if (_registry.TryGet(id, out _))
+                {
+                    Collect(id, message);
+                }
+
                 break;
 
             case "storage" when message.Data is { } data:
@@ -510,11 +517,13 @@ public sealed partial class MatterEngine : ICommunicationEngine
                     "port_denied" => IssuePortDenied,
                     _ => IssueFailed,
                 };
-                LogBridgeFailed(_logger, message.Text ?? string.Empty);
+                var reason = Shorten(message.Text ?? string.Empty, MaxLogLength);
+                LogBridgeFailed(_logger, reason);
                 break;
 
             case "log" when message.Text is { } text:
-                LogBridgeLine(_logger, message.Severity == "error" ? LogLevel.Warning : LogLevel.Debug, text);
+                var shortened = Shorten(text, MaxLogLength);
+                LogBridgeLine(_logger, message.Severity == "error" ? LogLevel.Warning : LogLevel.Debug, shortened);
                 break;
         }
 

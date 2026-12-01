@@ -36,10 +36,10 @@ Nothing has to be published or sent in for review. For someone else in your home
 ## Adding the computer to an app
 
 1. In HADA: **Connections → Matter**, switch on **Share this computer through Matter** and save. On Windows that needs **Unlock editing**.
-2. Choose **Show the code**. For 15 minutes the computer can be added; at any other time nobody can, not even with the code.
+2. Choose **Show the code**. For 15 minutes the computer can be added; at any other time the code does not work.
 3. In the app, add a Matter device and scan the code, or type in the number below it.
 
-The computer appears as a bridge with one device for each entity, named after the computer and the entity, such as *desk Mute*. Rename them in the app as you like: it keeps its names. To add the computer to a second app, show the code again.
+The computer appears as a bridge with one device for each entity, named after the computer and the entity, such as *desk Mute*. Rename them in the app as you like: it keeps its names. To add the computer to a second app, show the code again. An app it is in can let another one in as well (in Apple Home: **Turn On Pairing Mode**), which Matter requires of every device. Every app it is in is listed on the Matter page.
 
 ## What will be missing in which app
 
@@ -80,7 +80,7 @@ Only what is switched on under **Entities** can be shared. Of that, **What is sh
 - **Entities that are away**, such as those of the tray app before anyone signed in, stay in the app as offline, so that it does not forget their names and rooms.
 - **Removing the computer** from an app: in the app, or in HADA under **Apps this computer is in**. The app then loses it with everything set up with it.
 - **Don't add it to Home Assistant this way** if it is connected there already: everything would be there twice, and less of it. MQTT or the HADA integration carry everything; see [Which connection to choose](choosing.md).
-- **It takes room:** the program that speaks Matter is about 85 MB on disk, and runs only while Matter is switched on.
+- **It takes room:** the program that speaks Matter is about 85 MB on disk and takes about 90 MB of memory, and runs only while Matter is switched on.
 
 ## When it does not work
 
