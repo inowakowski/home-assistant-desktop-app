@@ -312,8 +312,10 @@ test("remembers who it is paired with, and which device is which, through a rest
     const { storage } = bridge;
     bridge = new Bridge();
 
-    // In another order, as entities are registered in whatever order their sources start.
-    bridge.send({ ...settings, storage, entities: entities.toReversed() });
+    // In another order, as entities are registered in whatever order their sources start; and one that is not as it
+    // was when the bridge ended, which is remembered.
+    const later = entities.map(entity => (entity.id === "volume_level" ? { ...entity, state: { on: false, level: 0.6 } } : entity));
+    bridge.send({ ...settings, storage, entities: later.toReversed() });
     await bridge.take(message => message.type === "ready", "the bridge to start again");
     const status = await bridge.take(message => message.type === "status", "the status");
     assert.equal(status.fabrics.length, 1);
@@ -322,6 +324,8 @@ test("remembers who it is paired with, and which device is which, through a rest
     bridge.send({ type: "state", id: "audio_mute", state: { on: false } });
     await until(() => numberOf("audio_mute").stateOf(OnOffClient).onOff === false, "the controller to be back", 60);
     assert.deepEqual(entities.map(({ id }) => numberOf(id).number), numbers);
+    await until(() => numberOf("volume_level").stateOf(LevelControlClient).currentLevel === 152, "the volume there is now");
+    await until(() => numberOf("volume_level").stateOf(OnOffClient).onOff === false, "that it is muted now");
     clearCommands();
     await numberOf("audio_mute").commandsOf(OnOffClient).on();
     assert.equal((await command("audio_mute", "on")).on, true);

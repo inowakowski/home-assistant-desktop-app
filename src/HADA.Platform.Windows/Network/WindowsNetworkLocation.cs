@@ -1,3 +1,4 @@
+using System.Management;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using HADA.Core.Abstractions;
@@ -68,6 +69,41 @@ public sealed class WindowsNetworkLocation : INetworkLocation, IDisposable
             {
                 Marshal.ReleaseComObject(manager);
             }
+        }
+    }
+
+    /// <summary>
+    /// Whether Windows has the network an interface is connected to marked as public, on which its firewall lets
+    /// nothing in but what is allowed there by name. False when Windows cannot be asked.
+    /// </summary>
+    /// <remarks>Not asked of the Network List Manager, whose connections cannot be told apart late bound.</remarks>
+    /// <param name="interfaceName">The interface as Windows names it, e.g. <c>Wi-Fi</c>.</param>
+    public static bool IsPublic(string interfaceName)
+    {
+        const uint PublicCategory = 0;
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(
+                @"root\StandardCimv2", "SELECT InterfaceAlias, NetworkCategory FROM MSFT_NetConnectionProfile");
+            using var profiles = searcher.Get();
+            foreach (var profile in profiles)
+            {
+                using (profile)
+                {
+                    if (interfaceName.Equals(profile["InterfaceAlias"] as string, StringComparison.OrdinalIgnoreCase)
+                        && profile["NetworkCategory"] is uint category
+                        && category == PublicCategory)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

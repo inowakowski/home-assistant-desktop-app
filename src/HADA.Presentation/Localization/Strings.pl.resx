@@ -693,4 +693,5 @@ Potrzebne jest środowisko Microsoft Edge WebView2 Runtime, które Windows 11 za
 <data name="Validation_MatterName" xml:space="preserve"><value>Nazwa w aplikacjach może mieć najwyżej {0} znaki.</value></data>
 <data name="Validation_MatterPort" xml:space="preserve"><value>Port Matter musi być liczbą od 1024 do 65535.</value></data>
 <data name="Reach_Matter" xml:space="preserve"><value>nie ma odpowiednika dla: {0}, więc nie pokaże ich żadna aplikacja. Co pokazuje która aplikacja, jest w Połączenia → Matter.</value></data>
+<data name="Issue_matter_public_network" xml:space="preserve"><value>Windows ma tę sieć oznaczoną jako publiczną i jego zapora nie wpuszcza aplikacji. Jeśli to Twoja sieć domowa, oznacz ją jako prywatną: Ustawienia → Sieć i internet → Wi-Fi albo Ethernet → ta sieć → Sieć prywatna.</value></data>
 </root>

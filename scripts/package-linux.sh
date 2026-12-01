@@ -5,7 +5,7 @@
 # needed. Nobody has tried them on Linux by hand yet, so their names say so: HADA-1.9.0-linux-x64-untested.deb
 # (see HadaReleases.PackageNames, by which an installed HADA finds its next version).
 #
-# Runs on Linux, as in CI. Needs dpkg-deb and rpmbuild, and appimagetool given as APPIMAGETOOL.
+# Runs on Linux, as in CI. Needs dpkg-deb and rpmbuild, Node.js, and appimagetool given as APPIMAGETOOL.
 #
 #   scripts/package-linux.sh [output folder]
 set -euo pipefail
@@ -17,6 +17,9 @@ appimagetool="${APPIMAGETOOL:?Set APPIMAGETOOL to the path of appimagetool.}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
+
+echo "Building the Matter bridge..."
+(cd "$repo/src/HADA.Matter" && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
 
 summary="Home Assistant Desktop App: this computer in Home Assistant"
 description="HADA reports this computer to Home Assistant, as sensors and controls of a device, over MQTT or
@@ -35,6 +38,9 @@ for arch in x64 arm64; do
         dotnet publish "$repo/src/HADA.$project" -c Release -r "linux-$arch" --self-contained \
             -o "$stage/opt/hada/${project,,}" --nologo -v quiet
     done
+
+    # The Matter bridge, which the service finds in the folder next to its own.
+    node "$repo/src/HADA.Matter/package.mjs" "linux-$arch" "$stage/opt/hada/matter"
 
     # What the desktop knows HADA by: a command, an entry in the menu, an icon.
     install -d "$stage/usr/bin" "$stage/usr/share/applications" "$stage/usr/share/icons/hicolor/256x256/apps"

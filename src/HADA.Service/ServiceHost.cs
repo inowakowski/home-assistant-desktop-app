@@ -148,6 +148,11 @@ public static class ServiceHost
         builder.Services.AddSingleton<IMobileAppRegistrationStore>(services => services.GetRequiredService<MobileAppRegistrationStore>());
         builder.Services.AddSingleton<IMatterStateStore, MatterStateStore>();
         builder.Services.AddSingleton(MatterBridgeLaunchers.ForThisProcess());
+        if (MatterBridgeLaunchers.IsClosedTo() is { } isClosed)
+        {
+            builder.Services.AddSingleton(isClosed);
+        }
+
         builder.Services.AddSingleton<EngineSupervisor>();
         builder.Services.AddSingleton<UpdateChecker>();
         builder.Services.AddSingleton<IServiceControl, ServiceControl>();

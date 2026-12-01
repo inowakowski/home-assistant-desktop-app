@@ -46,4 +46,5 @@ Needs the [.NET SDK 10](https://dotnet.microsoft.com/download); details in [Buil
 - [MQTTnet](https://github.com/dotnet/MQTTnet), [Avalonia](https://github.com/AvaloniaUI/Avalonia), [FluentIcons.Avalonia](https://github.com/davidxuang/FluentIcons), [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) and [WPF UI](https://github.com/lepoco/wpfui), under the MIT license
 - the Inter typeface, which comes with Avalonia's font package, under the SIL Open Font License 1.1
 - the [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) package, under the license in the package, which drives the Edge WebView2 Runtime that Windows brings along
+- [matter.js](https://github.com/matter-js/matter.js), under the Apache License 2.0, and [Node.js](https://nodejs.org) and [QRCoder](https://github.com/Shane32/QRCoder), under the MIT license, for Matter; their notices are in the `matter` folder
 - the .NET runtime, which is MIT-licensed too

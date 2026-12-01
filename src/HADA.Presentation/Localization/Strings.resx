@@ -693,4 +693,5 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes and Wind
 <data name="Validation_MatterName" xml:space="preserve"><value>The name in the apps can be at most {0} characters long.</value></data>
 <data name="Validation_MatterPort" xml:space="preserve"><value>The port of Matter must be between 1024 and 65535.</value></data>
 <data name="Reach_Matter" xml:space="preserve"><value>has no counterpart for {0}, so no app shows them. What each app shows is under Connections → Matter.</value></data>
+<data name="Issue_matter_public_network" xml:space="preserve"><value>Windows has this network marked as public, and its firewall keeps the apps out. If it is your home network, mark it as private: Settings → Network &amp; internet → Wi-Fi or Ethernet → the network → Private network.</value></data>
 </root>

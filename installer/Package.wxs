@@ -1,5 +1,6 @@
 <Wix
     xmlns="http://wixtoolset.org/schemas/v4/wxs"
+    xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall"
     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
@@ -31,6 +32,7 @@
                 <Directory Id="ServiceFolder" Name="service" />
                 <Directory Id="TrayFolder" Name="tray" />
                 <Directory Id="AppFolder" Name="app" />
+                <Directory Id="MatterFolder" Name="matter" />
             </Directory>
         </StandardDirectory>
         <StandardDirectory Id="ProgramMenuFolder" />
@@ -40,6 +42,7 @@
             <ComponentGroupRef Id="ServiceFiles" />
             <ComponentGroupRef Id="TrayFiles" />
             <ComponentGroupRef Id="AppFiles" />
+            <ComponentGroupRef Id="MatterFiles" />
         </Feature>
 
         <!--
@@ -139,6 +142,24 @@
 
             <Files Include="$(var.AppDir)\**">
                 <Exclude Files="$(var.AppDir)\HADA.App.exe" />
+            </Files>
+        </ComponentGroup>
+
+        <!--
+            The Matter bridge, which the service runs only while Matter is switched on. It is reached from the network
+            the computer is on, if that is marked as private or is a domain's, and from nowhere else. Every port, since
+            it can be chosen; the rule is for this one program, which listens on that port and for mDNS.
+        -->
+        <ComponentGroup Id="MatterFiles" Directory="MatterFolder">
+            <Component Id="MatterExe">
+                <File Id="MatterExeFile" Source="$(var.MatterDir)\HADA.Matter.exe" KeyPath="yes">
+                    <fw:FirewallException Id="MatterPrivate" Name="HADA Matter" Protocol="udp" Profile="private" Scope="localSubnet" />
+                    <fw:FirewallException Id="MatterDomain" Name="HADA Matter (domain)" Protocol="udp" Profile="domain" Scope="localSubnet" />
+                </File>
+            </Component>
+
+            <Files Include="$(var.MatterDir)\**">
+                <Exclude Files="$(var.MatterDir)\HADA.Matter.exe" />
             </Files>
         </ComponentGroup>
 
