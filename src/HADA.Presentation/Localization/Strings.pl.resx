@@ -601,4 +601,96 @@ Potrzebne jest środowisko Microsoft Edge WebView2 Runtime, które Windows 11 za
   <data name="EntityHint_dark_mode_MacOS" xml:space="preserve"><value>Pozwala Home Assistant przełączać Maca między wyglądem ciemnym a jasnym. Za pierwszym razem macOS pyta, czy HADA może sterować System Events.</value></data>
   <data name="EntityHint_sign_out" xml:space="preserve"><value>Pozwala Home Assistant wylogować osobę przy komputerze. Wyłączony, dopóki go nie włączysz; aplikacje z niezapisaną pracą mogą to wstrzymać.</value></data>
   <data name="EntityHint_sign_out_Unix" xml:space="preserve"><value>Pozwala Home Assistant wylogować osobę przy komputerze, w GNOME i KDE. Wyłączony, dopóki go nie włączysz; aplikacje z niezapisaną pracą mogą to wstrzymać.</value></data>
+<data name="Connections_GroupMatter" xml:space="preserve"><value>Matter</value></data>
+<data name="Connections_MatterTitle" xml:space="preserve"><value>Bez Home Assistant</value></data>
+<data name="Matter_Row" xml:space="preserve"><value>Google Home, Alexa, Apple Home, SmartThings</value></data>
+<data name="Matter_Badge" xml:space="preserve"><value>Wersja testowa</value></data>
+<data name="Matter_Subtitle" xml:space="preserve"><value>Udostępnia ten komputer bezpośrednio aplikacjom obsługującym Matter. Home Assistant nie jest do tego potrzebny, a pozostałe połączenia zostają bez zmian.</value></data>
+<data name="Matter_StateOff" xml:space="preserve"><value>Wyłączone</value></data>
+<data name="Matter_StateStarting" xml:space="preserve"><value>Uruchamianie</value></data>
+<data name="Matter_StateNotPaired" xml:space="preserve"><value>Gotowe, ale komputera nie ma jeszcze w żadnej aplikacji</value></data>
+<data name="Matter_StatePaired" xml:space="preserve"><value>Działa, aplikacje: {0}</value></data>
+<data name="Matter_StateFailed" xml:space="preserve"><value>Nie działa</value></data>
+<data name="Matter_NotIncluded" xml:space="preserve"><value>Ta kopia HADA została zbudowana bez części potrzebnej do Matter, więc nie da się go tu użyć.</value></data>
+<data name="Matter_BeforeTitle" xml:space="preserve"><value>Zanim zaczniesz</value></data>
+<data name="Matter_Before1" xml:space="preserve"><value>HADA nie ma certyfikatu twórców standardu Matter, dlatego używa numeru testowego. Apple Home pyta, czy mimo to dodać urządzenie. Google Home, i każda aplikacja na telefonie z Androidem, doda je tylko na koncie Google, które ma projekt z tym numerem w Google Home Developer Console. Poradnik pokazuje, jak go założyć; jest bezpłatny.</value></data>
+<data name="Matter_Before2" xml:space="preserve"><value>W domu musi być hub danej aplikacji, na przykład ekran Nest albo głośnik Echo, w tej samej sieci co ten komputer. VPN i sieć dla gości to inna sieć.</value></data>
+<data name="Matter_Before3" xml:space="preserve"><value>System Windows musi mieć tę sieć oznaczoną jako prywatną, a za pierwszym razem może zapytać, czy HADA może z niej korzystać.</value></data>
+<data name="Matter_Before3_Unix" xml:space="preserve"><value>Jeśli na tym komputerze działa zapora, musi przepuszczać port UDP 5540 i mDNS.</value></data>
+<data name="Matter_Guide" xml:space="preserve"><value>Otwórz poradnik</value></data>
+<data name="Matter_Enable" xml:space="preserve"><value>Udostępniaj ten komputer przez Matter</value></data>
+<data name="Matter_EnableHint" xml:space="preserve"><value>Gdy jest włączone, HADA jest osiągalna z sieci lokalnej, ale tylko dla aplikacji, do których ją dodasz.</value></data>
+<data name="Matter_PairTitle" xml:space="preserve"><value>Dodaj do aplikacji</value></data>
+<data name="Matter_PairHint" xml:space="preserve"><value>Otwiera komputer na 15 minut, żeby można było połączyć z nim aplikację. Tylko wtedy kody są widoczne i tylko wtedy działają.</value></data>
+<data name="Matter_PairSaveFirst" xml:space="preserve"><value>Włącz to powyżej i zapisz, a potem będzie można dodać komputer do aplikacji.</value></data>
+<data name="Matter_PairStart" xml:space="preserve"><value>Pokaż kod</value></data>
+<data name="Matter_PairStop" xml:space="preserve"><value>Zakończ</value></data>
+<data name="Matter_PairScan" xml:space="preserve"><value>W aplikacji wybierz dodanie urządzenia Matter i zeskanuj ten kod.</value></data>
+<data name="Matter_PairType" xml:space="preserve"><value>Albo wpisz ten numer:</value></data>
+<data name="Matter_PairCopy" xml:space="preserve"><value>Kopiuj</value></data>
+<data name="Matter_PairLocked" xml:space="preserve"><value>Kod jest widoczny tylko w oknie administratora. Użyj przycisku „Odblokuj edycję” u góry.</value></data>
+<data name="Matter_PairingUntil" xml:space="preserve"><value>Można dodać do {0}.</value></data>
+<data name="Matter_AppsTitle" xml:space="preserve"><value>Aplikacje, w których jest ten komputer</value></data>
+<data name="Matter_NoApps" xml:space="preserve"><value>Jeszcze żadna.</value></data>
+<data name="Matter_Remove" xml:space="preserve"><value>Usuń</value></data>
+<data name="Matter_RemoveConfirm" xml:space="preserve"><value>Aplikacja straci ten komputer i wszystko, co z nim ustawiono.</value></data>
+<data name="Matter_RemoveYes" xml:space="preserve"><value>Usuń</value></data>
+<data name="Matter_Cancel" xml:space="preserve"><value>Anuluj</value></data>
+<data name="Matter_UnknownApp" xml:space="preserve"><value>Aplikacja {0}</value></data>
+<data name="Matter_ShareTitle" xml:space="preserve"><value>Co jest udostępniane</value></data>
+<data name="Matter_ShareHint" xml:space="preserve"><value>Udostępnić można tylko to, co jest włączone na stronie Encje. Tego, co udostępnisz, może użyć każdy, kto ma tę aplikację w Twoim domu.</value></data>
+<data name="Matter_ShareControls" xml:space="preserve"><value>Przełączniki, głośność i jasność</value></data>
+<data name="Matter_ShareSensors" xml:space="preserve"><value>Sensory</value></data>
+<data name="Matter_ShareButtons" xml:space="preserve"><value>Przyciski</value></data>
+<data name="Matter_ShareQuickActions" xml:space="preserve"><value>Szybkie akcje</value></data>
+<data name="Matter_SharePower" xml:space="preserve"><value>Uśpienie, hibernacja, wyłączenie, ponowne uruchomienie i wylogowanie</value></data>
+<data name="Matter_SharePowerHint" xml:space="preserve"><value>Wyłączone, dopóki tego nie włączysz: potem każdy domownik może wyłączyć komputer, także głosem.</value></data>
+<data name="Matter_VolumeAsDimmer" xml:space="preserve"><value>Głośność jako ściemniane gniazdko</value></data>
+<data name="Matter_VolumeAsDimmerHint" xml:space="preserve"><value>Alexa nie pokazuje głośników tego rodzaju. Google Home, SmartThings i Home Assistant je pokazują, więc dla nich zostaw wyłączone.</value></data>
+<data name="Matter_WhereTitle" xml:space="preserve"><value>Czego w której aplikacji nie będzie widać</value></data>
+<data name="Matter_WhereHint" xml:space="preserve"><value>Matter zna rzeczy spotykane w domu, takie jak gniazdka i czujniki, a nie to, co ma komputer. Tego, co nie ma tam odpowiednika, nie pokaże żadna aplikacja. Listy są oparte na tym, co podają twórcy aplikacji, i mogą się zmieniać.</value></data>
+<data name="Matter_Summary" xml:space="preserve"><value>Udostępniane: {0} z {1} włączonych encji.</value></data>
+<data name="Matter_Missing" xml:space="preserve"><value>nie pokaże {0}: {1}.</value></data>
+<data name="Matter_MissingNothing" xml:space="preserve"><value>pokaże wszystko.</value></data>
+<data name="Matter_Unsure" xml:space="preserve"><value>Niepewne: {0}.</value></data>
+<data name="Matter_Table" xml:space="preserve"><value>Encja po encji</value></data>
+<data name="Matter_MarkYes" xml:space="preserve"><value>{0}: widać</value></data>
+<data name="Matter_MarkNo" xml:space="preserve"><value>{0}: nie widać</value></data>
+<data name="Matter_MarkUnsure" xml:space="preserve"><value>{0}: nie ma pewności</value></data>
+<data name="Matter_NotShared" xml:space="preserve"><value>Nieudostępniane</value></data>
+<data name="Matter_App_GoogleHome" xml:space="preserve"><value>Google Home</value></data>
+<data name="Matter_App_AmazonAlexa" xml:space="preserve"><value>Alexa</value></data>
+<data name="Matter_App_AppleHome" xml:space="preserve"><value>Apple Home</value></data>
+<data name="Matter_App_SmartThings" xml:space="preserve"><value>SmartThings</value></data>
+<data name="Matter_App_HomeAssistant" xml:space="preserve"><value>Home Assistant</value></data>
+<data name="Matter_Kind_None" xml:space="preserve"><value>Brak odpowiednika w Matter</value></data>
+<data name="Matter_Kind_Outlet" xml:space="preserve"><value>Gniazdko, włączone i wyłączone</value></data>
+<data name="Matter_Kind_Button" xml:space="preserve"><value>Gniazdko, które samo się wyłącza</value></data>
+<data name="Matter_Kind_Dimmer" xml:space="preserve"><value>Ściemniane gniazdko</value></data>
+<data name="Matter_Kind_Speaker" xml:space="preserve"><value>Głośnik</value></data>
+<data name="Matter_Kind_Contact" xml:space="preserve"><value>Czujnik otwarcia: otwarty, gdy włączone</value></data>
+<data name="Matter_Kind_Occupancy" xml:space="preserve"><value>Czujnik obecności</value></data>
+<data name="Matter_Kind_Temperature" xml:space="preserve"><value>Czujnik temperatury</value></data>
+<data name="Matter_Kind_Humidity" xml:space="preserve"><value>Czujnik wilgotności</value></data>
+<data name="Matter_Kind_Illuminance" xml:space="preserve"><value>Czujnik światła</value></data>
+<data name="Matter_Kind_Pressure" xml:space="preserve"><value>Czujnik ciśnienia</value></data>
+<data name="Matter_Kind_Press" xml:space="preserve"><value>Przycisk, do automatyzacji</value></data>
+<data name="Matter_DeviceName" xml:space="preserve"><value>Nazwa w aplikacjach</value></data>
+<data name="Matter_Network" xml:space="preserve"><value>Sieć</value></data>
+<data name="Matter_NetworkAutomatic" xml:space="preserve"><value>Automatycznie</value></data>
+<data name="Matter_NetworkMissing" xml:space="preserve"><value>{0} (niepołączona)</value></data>
+<data name="Matter_NetworkHint" xml:space="preserve"><value>Gdzie komputer się ogłasza. Tylko w jednej sieci i nigdy w VPN.</value></data>
+<data name="Matter_Port" xml:space="preserve"><value>Port (UDP)</value></data>
+<data name="Matter_PortHint" xml:space="preserve"><value>5540 to port standardowy. Alexa może nie działać z innym.</value></data>
+<data name="Matter_FailedTitle" xml:space="preserve"><value>Nie udało się</value></data>
+<data name="Issue_matter_not_included" xml:space="preserve"><value>Ta kopia HADA nie zawiera części potrzebnej do Matter.</value></data>
+<data name="Issue_matter_no_network" xml:space="preserve"><value>Ten komputer nie jest połączony z siecią, w której można go ogłosić. Połącz go z siecią domową albo wybierz sieć w ustawieniach Matter.</value></data>
+<data name="Issue_matter_no_ipv6" xml:space="preserve"><value>Karta sieciowa nie ma adresu IPv6, którego wymaga Matter. Włącz IPv6 w jej ustawieniach.</value></data>
+<data name="Issue_matter_port_in_use" xml:space="preserve"><value>Portu Matter używa inny program na tym komputerze. Wybierz inny port w ustawieniach Matter albo zamknij tamten program.</value></data>
+<data name="Issue_matter_port_denied" xml:space="preserve"><value>System nie pozwala HADA użyć portu Matter. Wybierz inny port w ustawieniach Matter.</value></data>
+<data name="Issue_matter_not_paired" xml:space="preserve"><value>Dodaj ten komputer do aplikacji, żeby z niego korzystać.</value></data>
+<data name="Issue_matter_failed" xml:space="preserve"><value>Część obsługująca Matter zakończyła działanie. HADA uruchomi ją ponownie; strona Logi mówi, co się stało.</value></data>
+<data name="Validation_MatterName" xml:space="preserve"><value>Nazwa w aplikacjach może mieć najwyżej {0} znaki.</value></data>
+<data name="Validation_MatterPort" xml:space="preserve"><value>Port Matter musi być liczbą od 1024 do 65535.</value></data>
+<data name="Reach_Matter" xml:space="preserve"><value>nie ma odpowiednika dla: {0}, więc nie pokaże ich żadna aplikacja. Co pokazuje która aplikacja, jest w Połączenia → Matter.</value></data>
 </root>

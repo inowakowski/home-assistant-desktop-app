@@ -5,11 +5,15 @@ using HADA.Presentation.Mvvm;
 
 namespace HADA.Presentation.ViewModels;
 
-/// <summary>The two ways HADA reaches a Home Assistant; the direct one has variants, set per server.</summary>
+/// <summary>
+/// The two ways HADA reaches a Home Assistant, of which the direct one has variants, set per server; and Matter,
+/// through which apps reach the computer without one.
+/// </summary>
 public enum ConnectionWay
 {
     Mqtt,
     HomeAssistant,
+    Matter,
 }
 
 /// <summary>The servers of one way of connecting, shown together; a way without servers is not shown at all.</summary>
@@ -21,11 +25,27 @@ public sealed class ConnectionGroupViewModel(ConnectionWay way) : ObservableObje
 
     public string Key => Way.ToString();
 
-    public string Title { get; } = Loc.Get(way == ConnectionWay.Mqtt ? "Connections_GroupMqtt" : "Connections_GroupDirect");
+    public string Title { get; } = Loc.Get(way switch
+    {
+        ConnectionWay.Mqtt => "Connections_GroupMqtt",
+        ConnectionWay.Matter => "Connections_GroupMatter",
+        _ => "Connections_GroupDirect",
+    });
 
-    public Glyph Symbol { get; } = way == ConnectionWay.Mqtt ? Glyph.Router : Glyph.HomeCheckmark;
+    public Glyph Symbol { get; } = way switch
+    {
+        ConnectionWay.Mqtt => Glyph.Router,
+        ConnectionWay.Matter => Glyph.Wifi1,
+        _ => Glyph.HomeCheckmark,
+    };
 
-    public bool IsMqtt => Way == ConnectionWay.Mqtt;
+    /// <summary>Where on the Connections page a server of this way is shown.</summary>
+    public string TargetOf(string id) => Way switch
+    {
+        ConnectionWay.Mqtt => $"mqtt={id}",
+        ConnectionWay.Matter => "matter",
+        _ => $"ha={id}",
+    };
 
     /// <summary>How many of them are connected, e.g. "1 of 2 connected"; empty where that is not told.</summary>
     public string Summary

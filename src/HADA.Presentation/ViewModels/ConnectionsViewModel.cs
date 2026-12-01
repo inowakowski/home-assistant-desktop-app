@@ -7,13 +7,14 @@ using HADA.Presentation.Mvvm;
 
 namespace HADA.Presentation.ViewModels;
 
-/// <summary>What the Connections page shows: the list, one server, or adding one.</summary>
+/// <summary>What the Connections page shows: the list, one server, adding one, or Matter.</summary>
 public enum ConnectionsScreen
 {
     List,
     Mqtt,
     HomeAssistant,
     Add,
+    Matter,
 }
 
 /// <summary>One way of connecting, offered when a connection is added, with what it gives and needs in plain words.</summary>
@@ -69,9 +70,11 @@ public sealed class ConnectionsViewModel : ObservableObject
     private string _stateDetail = string.Empty;
     private StatusKind _stateKind;
 
-    public ConnectionsViewModel(SettingsViewModel settings, OverviewViewModel overview)
+    public ConnectionsViewModel(SettingsViewModel settings, OverviewViewModel overview, MatterViewModel matter)
     {
         Settings = settings;
+        Matter = matter;
+        OpenMatterCommand = new RelayCommand(() => Show("matter"));
         _overview = overview;
         Ways = [new(WayIntegration, Pick), new(WayDirect, Pick), new(WayMqtt, Pick)];
 
@@ -119,6 +122,11 @@ public sealed class ConnectionsViewModel : ObservableObject
 
     public SettingsViewModel Settings { get; }
 
+    /// <summary>The way that needs no Home Assistant; always there, and off until it is switched on.</summary>
+    public MatterViewModel Matter { get; }
+
+    public ICommand OpenMatterCommand { get; }
+
     /// <summary>The servers, one group per way of connecting; a way without servers has no group.</summary>
     public ObservableCollection<ConnectionGroupViewModel> Groups { get; } = [];
 
@@ -136,6 +144,7 @@ public sealed class ConnectionsViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsHomeAssistant));
                 OnPropertyChanged(nameof(IsDetail));
                 OnPropertyChanged(nameof(IsAdding));
+                OnPropertyChanged(nameof(IsMatter));
                 OnPropertyChanged(nameof(Title));
                 OnPropertyChanged(nameof(ShowsSaveBar));
             }
@@ -155,12 +164,15 @@ public sealed class ConnectionsViewModel : ObservableObject
 
     public bool IsAdding => Screen == ConnectionsScreen.Add;
 
+    public bool IsMatter => Screen == ConnectionsScreen.Matter;
+
     /// <summary>The page's title: the server's name on its own page.</summary>
     public string Title => Screen switch
     {
         ConnectionsScreen.Mqtt => Mqtt?.DisplayName ?? string.Empty,
         ConnectionsScreen.HomeAssistant => HomeAssistant?.DisplayName ?? string.Empty,
         ConnectionsScreen.Add => Loc.Get("Add_Title"),
+        ConnectionsScreen.Matter => Loc.Get("Connections_GroupMatter"),
         _ => Loc.Get("Nav_Connections"),
     };
 
@@ -288,7 +300,7 @@ public sealed class ConnectionsViewModel : ObservableObject
 
     /// <summary>
     /// Opens what a link names: <c>mqtt=</c> or <c>ha=</c> and a server's id for its page, <c>add</c> for adding one,
-    /// anything else for the list.
+    /// <c>matter</c>, anything else for the list.
     /// </summary>
     public void Show(string? section)
     {
@@ -310,6 +322,12 @@ public sealed class ConnectionsViewModel : ObservableObject
         else if (kind == "ha" && Settings.ConfiguredHomeAssistantServers.FirstOrDefault(server => server.Id == id) is { } homeAssistant)
         {
             OpenHomeAssistant(homeAssistant);
+        }
+        else if (kind == "matter")
+        {
+            Mqtt = null;
+            HomeAssistant = null;
+            Screen = ConnectionsScreen.Matter;
         }
         else if (kind == "add" && Settings.CanEdit)
         {
@@ -360,7 +378,7 @@ public sealed class ConnectionsViewModel : ObservableObject
                 item.Servers,
                 server => server.Id,
                 row => row.Id,
-                id => new ConnectionRowViewModel(id, () => Show($"{(group.IsMqtt ? "mqtt" : "ha")}={id}")),
+                id => new ConnectionRowViewModel(id, () => Show(group.TargetOf(id))),
                 (row, server) =>
                 {
                     var (text, kind, _) = StateOf(group.Way, server.Id);

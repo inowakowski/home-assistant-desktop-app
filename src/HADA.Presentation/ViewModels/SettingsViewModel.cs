@@ -57,6 +57,7 @@ public sealed class SettingsViewModel : ObservableObject
         _client = client;
         _desktop = desktop;
         IsElevated = isElevated;
+        Matter = new MatterFormViewModel(UpdateDirty);
         _saveCommand = new AsyncCommand(SaveChangesAsync, () => CanEdit && IsDirty && !IsBusy);
         _revertCommand = new RelayCommand(Revert, () => IsDirty && !IsBusy);
         _testMqttCommand = new AsyncCommand(() => TestAsync(ConnectionTarget.Mqtt), () => CanEdit && !IsBusy && SelectedMqttServer is not null);
@@ -160,6 +161,12 @@ public sealed class SettingsViewModel : ObservableObject
     /// <summary>The Home Assistants connected to directly as they are saved, not as they are being edited.</summary>
     public IReadOnlyList<HomeAssistantSettings> SavedHomeAssistantServers =>
         _snapshot is { } snapshot ? [.. snapshot.HomeAssistantServers.Select(server => server.Settings)] : [];
+
+    /// <summary>How the computer is shared through Matter, as it is being edited.</summary>
+    public MatterFormViewModel Matter { get; }
+
+    /// <summary>How the computer is shared through Matter, as it is saved.</summary>
+    public MatterSettings SavedMatter => _snapshot?.Matter ?? new MatterSettings();
 
     /// <summary>The Home Assistant the form on the Connections page shows.</summary>
     public HomeAssistantServerViewModel? SelectedHomeAssistantServer
@@ -533,6 +540,7 @@ public sealed class SettingsViewModel : ObservableObject
 
             SelectedHomeAssistantServer =
                 HomeAssistantServers.FirstOrDefault(server => server.Id == selectedHomeAssistant) ?? HomeAssistantServers[0];
+            Matter.Apply(snapshot.Matter);
             _disabledEntities.Clear();
             _disabledEntities.UnionWith(snapshot.DisabledEntities);
             _enabledEntities.Clear();
@@ -575,7 +583,8 @@ public sealed class SettingsViewModel : ObservableObject
         ],
         [.. _disabledEntities.Order(StringComparer.Ordinal)],
         [.. PendingCustomSensors()],
-        [.. _enabledEntities.Order(StringComparer.Ordinal)]);
+        [.. _enabledEntities.Order(StringComparer.Ordinal)],
+        Matter.ToSettings());
 
     /// <summary>The servers as they would be saved. One that nothing was typed into is not a server yet.</summary>
     private IEnumerable<MqttServerViewModel> PendingMqttServers() => MqttServers.Where(server => !server.IsBlank);
@@ -755,6 +764,11 @@ public sealed class SettingsViewModel : ObservableObject
             }
         }
 
+        if (target is null && Matter.Validate() is { } matterError)
+        {
+            return matterError;
+        }
+
         // The service checks custom sensors in full; these two are the mistakes an unfinished row makes.
         if (target is null)
         {
@@ -812,7 +826,8 @@ public sealed class SettingsViewModel : ObservableObject
         && update.HomeAssistantServers.All(server => server.AccessToken.Change == SecretChange.Keep)
         && update.DisabledEntities.SequenceEqual(snapshot.DisabledEntities.Order(StringComparer.Ordinal))
         && update.EnabledEntities.SequenceEqual(snapshot.EnabledEntities.Order(StringComparer.Ordinal))
-        && update.CustomSensors.SequenceEqual(snapshot.CustomSensors);
+        && update.CustomSensors.SequenceEqual(snapshot.CustomSensors)
+        && update.Matter == snapshot.Matter;
 
     private void SetTesting(ConnectionTarget target, bool isTesting)
     {

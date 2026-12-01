@@ -1,0 +1,93 @@
+using System.Runtime.Versioning;
+using HADA.Core;
+using HADA.Platform.Windows.Network;
+
+namespace HADA.Tests.Platform;
+
+/// <summary>A test that only SYSTEM can run, as the installed service is. CI runs these in a task of their own.</summary>
+public sealed class SystemFactAttribute : FactAttribute
+{
+    public SystemFactAttribute()
+    {
+        if (!AppInstance.RunsAsSystem())
+        {
+            Skip = "Needs to run as SYSTEM.";
+        }
+    }
+}
+
+public sealed class LocalServiceProcessTests
+{
+    private static readonly Dictionary<string, string> Environment = new()
+    {
+        ["SystemRoot"] = System.Environment.GetFolderPath(System.Environment.SpecialFolder.Windows),
+        ["HADA_TEST"] = "passed on",
+    };
+
+    private static string System32 => System.Environment.GetFolderPath(System.Environment.SpecialFolder.System);
+
+    [WindowsTheory]
+    [InlineData(@"C:\a b\node.exe", new[] { "--x" }, "\"C:\\a b\\node.exe\" \"--x\"")]
+    [InlineData("n", new[] { "" }, "\"n\" \"\"")]
+    [InlineData("n", new[] { "say \"hi\"" }, "\"n\" \"say \\\"hi\\\"\"")]
+    [InlineData("n", new[] { @"C:\folder\" }, "\"n\" \"C:\\folder\\\\\"")]
+    [InlineData("n", new[] { "a\\\"b" }, "\"n\" \"a\\\\\\\"b\"")]
+    [SupportedOSPlatform("windows")]
+    public void Arguments_arrive_as_they_were_given(string executable, string[] arguments, string expected) =>
+        Assert.Equal(expected, LocalServiceProcess.CommandLine(executable, arguments));
+
+    [SystemFact]
+    [SupportedOSPlatform("windows")]
+    public async Task Runs_as_local_service_without_privileges()
+    {
+        using var process = LocalServiceProcess.Start(Path.Combine(System32, "whoami.exe"), ["/all"], System32, Environment);
+        var output = await new StreamReader(process.Output).ReadToEndAsync();
+
+        Assert.True(await process.WaitForExitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Contains("S-1-5-19", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("SeImpersonatePrivilege", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("SeDebugPrivilege", output, StringComparison.Ordinal);
+    }
+
+    [SystemFact]
+    [SupportedOSPlatform("windows")]
+    public async Task Gets_its_input_and_the_environment_it_is_given()
+    {
+        using var process = LocalServiceProcess.Start(Path.Combine(System32, "more.com"), [], System32, Environment);
+        await process.Input.WriteAsync("from the service\r\n"u8.ToArray());
+        process.Input.Dispose();
+
+        Assert.Contains("from the service", await new StreamReader(process.Output).ReadToEndAsync(), StringComparison.Ordinal);
+
+        using var shell = LocalServiceProcess.Start(Path.Combine(System32, "cmd.exe"), ["/d", "/c", "set"], System32, Environment);
+        var variables = await new StreamReader(shell.Output).ReadToEndAsync();
+        Assert.Contains("HADA_TEST=passed on", variables, StringComparison.Ordinal);
+        Assert.DoesNotContain("ProgramData=", variables, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [SystemFact]
+    [SupportedOSPlatform("windows")]
+    public async Task Can_start_no_programs_of_its_own()
+    {
+        using var process = LocalServiceProcess.Start(
+            Path.Combine(System32, "cmd.exe"), ["/d", "/c", Path.Combine(System32, "whoami.exe")], System32, Environment);
+
+        Assert.DoesNotContain("local service", await new StreamReader(process.Output).ReadToEndAsync(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [SystemFact]
+    [SupportedOSPlatform("windows")]
+    public async Task Ends_when_it_is_disposed_of()
+    {
+        int Count() => System.Diagnostics.Process.GetProcessesByName("more").Length;
+        var before = Count();
+        var process = LocalServiceProcess.Start(Path.Combine(System32, "more.com"), [], System32, Environment);
+        Assert.False(await process.WaitForExitAsync(TimeSpan.FromMilliseconds(300)));
+        Assert.Equal(before + 1, Count());
+
+        process.Dispose();
+        await Task.Delay(500);
+
+        Assert.Equal(before, Count());
+    }
+}

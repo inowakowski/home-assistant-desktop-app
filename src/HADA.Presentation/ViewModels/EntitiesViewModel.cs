@@ -15,6 +15,7 @@ public sealed class EntitiesViewModel : ObservableObject
 {
     private bool _hasNoEntities = true;
     private bool _hasMediaPlayer;
+    private IReadOnlyList<string> _notInMatter = [];
 
     public EntitiesViewModel(SettingsViewModel settings)
     {
@@ -79,7 +80,13 @@ public sealed class EntitiesViewModel : ObservableObject
             ReachNotes.Add(new ReachNote(Loc.Get("Entity_MediaPlayer"), Loc.Get("Reach_MediaPlayer")));
         }
 
-        if (mqtt.Count == 0 && direct.Count == 0 && Settings.IsLoaded)
+        // Matter knows what is found in a home, not what a computer has; what none of its apps can show is said here.
+        if (Settings.SavedMatter.Enabled && _notInMatter.Count > 0)
+        {
+            ReachNotes.Add(new ReachNote(Loc.Get("Connections_GroupMatter"), Loc.Format("Reach_Matter", string.Join(", ", _notInMatter))));
+        }
+
+        if (mqtt.Count == 0 && direct.Count == 0 && !Settings.SavedMatter.Enabled && Settings.IsLoaded)
         {
             ReachNotes.Add(new ReachNote(Loc.Get("Reach_NoConnectionTitle"), Loc.Get("Reach_NoConnection")));
         }
@@ -96,7 +103,15 @@ public sealed class EntitiesViewModel : ObservableObject
     {
         var hadMediaPlayer = _hasMediaPlayer;
         _hasMediaPlayer = status.Entities.Any(entity => entity.Entity.Kind == EntityKind.MediaPlayer && entity.IsEnabled);
-        if (_hasMediaPlayer != hadMediaPlayer)
+        List<string> notInMatter =
+        [
+            .. status.Entities
+                .Where(entity => entity.IsEnabled && MatterDevices.KindOf(entity.Entity) == MatterKind.None)
+                .Select(entity => entity.Entity.Name),
+        ];
+        var sameInMatter = notInMatter.SequenceEqual(_notInMatter);
+        _notInMatter = notInMatter;
+        if (_hasMediaPlayer != hadMediaPlayer || !sameInMatter)
         {
             UpdateReach();
         }

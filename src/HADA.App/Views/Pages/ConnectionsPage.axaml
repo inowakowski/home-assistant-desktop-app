@@ -121,6 +121,111 @@
                                 Text="{l:Tr Connections_Empty}"
                                 TextWrapping="Wrap" />
                         </Border>
+
+                        <!--  Matter needs no Home Assistant, so it is always offered, and on a card of its own.  -->
+                        <Border Classes="card">
+                            <StackPanel>
+                                <TextBlock
+                                    Classes="caption tertiary sectionTitle"
+                                    FontWeight="SemiBold"
+                                    Text="{l:Tr Connections_MatterTitle}" />
+                                <Border Padding="0" Classes="tableRow">
+                                    <Button
+                                        AutomationProperties.Name="{l:Tr Connections_GroupMatter}"
+                                        Classes="row"
+                                        Command="{Binding OpenMatterCommand}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                            <Ellipse
+                                                Width="10"
+                                                Height="10"
+                                                VerticalAlignment="Center"
+                                                Fill="{Binding Matter.StateKind, Converter={StaticResource StatusBrush}}" />
+                                            <StackPanel
+                                                Grid.Column="1"
+                                                Margin="12,0"
+                                                VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock VerticalAlignment="Center" Text="{l:Tr Connections_GroupMatter}" />
+                                                    <Border
+                                                        Padding="8,1"
+                                                        Background="{DynamicResource HadaTileBrush}"
+                                                        CornerRadius="10">
+                                                        <TextBlock Classes="caption" Text="{l:Tr Matter_Badge}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock
+                                                    Classes="caption tertiary"
+                                                    Text="{l:Tr Matter_Row}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                Margin="0,0,12,0"
+                                                VerticalAlignment="Center"
+                                                Classes="caption secondary"
+                                                Text="{Binding Matter.StateText}" />
+                                            <fi:FluentIcon
+                                                Grid.Column="3"
+                                                VerticalAlignment="Center"
+                                                FontSize="14"
+                                                Foreground="{DynamicResource HadaTertiaryTextBrush}"
+                                                Icon="ChevronRight" />
+                                        </Grid>
+                                    </Button>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!--  Matter: shared with apps directly.  -->
+                    <StackPanel IsVisible="{Binding IsMatter}" Spacing="16">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button
+                                Classes="link"
+                                Command="{Binding BackCommand}"
+                                Content="{l:Tr Nav_Connections}" />
+                            <fi:FluentIcon
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Foreground="{DynamicResource HadaTertiaryTextBrush}"
+                                Icon="ChevronRight" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Classes="secondary"
+                                Text="{l:Tr Connections_GroupMatter}" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Classes="title" Text="{l:Tr Connections_GroupMatter}" />
+                            <TextBlock
+                                Margin="0,4,0,0"
+                                Classes="secondary"
+                                Text="{l:Tr Matter_Subtitle}"
+                                TextWrapping="Wrap" />
+                            <StackPanel
+                                Margin="0,6,0,0"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <Ellipse
+                                    Width="10"
+                                    Height="10"
+                                    VerticalAlignment="Center"
+                                    Fill="{Binding Matter.StateKind, Converter={StaticResource StatusBrush}}" />
+                                <TextBlock VerticalAlignment="Center" Text="{Binding Matter.StateText}" />
+                                <Border
+                                    Padding="8,2"
+                                    Background="{DynamicResource HadaTileBrush}"
+                                    CornerRadius="10">
+                                    <TextBlock Classes="caption" Text="{l:Tr Matter_Badge}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock
+                                Margin="0,6,0,0"
+                                Classes="caption secondary"
+                                IsVisible="{Binding Matter.HasStateDetail}"
+                                Text="{Binding Matter.StateDetail}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                        <c:MatterPanel DataContext="{Binding Matter}" />
                     </StackPanel>
 
                     <!--  2. One server: where it is, how it is doing, and its settings.  -->

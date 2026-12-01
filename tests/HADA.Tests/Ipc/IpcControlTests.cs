@@ -174,6 +174,81 @@ public sealed class IpcControlTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Deciding_who_controls_the_computer_through_matter_requires_an_elevated_administrator()
+    {
+        await _server.StartAsync(CancellationToken.None);
+
+        foreach (var action in Enum.GetValues<MatterAction>())
+        {
+            if (IsElevatedAdministrator())
+            {
+                Assert.True((await _client.RunMatterActionAsync(action, 1)).Success);
+            }
+            else
+            {
+                var error = await Assert.ThrowsAsync<ServiceControlException>(() => _client.RunMatterActionAsync(action, 1));
+                Assert.Equal(IpcError.Unauthorized, error.Error);
+                Assert.Empty(_control.MatterActions);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Matters_codes_are_told_to_administrators_while_the_computer_can_be_added_and_to_nobody_else(bool pairing)
+    {
+        await _server.StartAsync(CancellationToken.None);
+        _control.Matter = new MatterStatus(
+            true, EngineConnectionState.Connected, null, [new MatterAppStatus(1, 0x6006, "Home")],
+            pairing ? DateTimeOffset.UtcNow.AddMinutes(15) : null, "MT:ABC", "34970112332", "Wi-Fi");
+
+        var status = await _client.GetMatterStatusAsync();
+
+        Assert.Equal(new MatterAppStatus(1, 0x6006, "Home"), Assert.Single(status.Apps));
+        Assert.Equal(pairing, status.PairingOpenUntil is not null);
+        Assert.Equal(pairing && IsElevatedAdministrator() ? ("MT:ABC", "34970112332") : (null, null), (status.QrCode, status.ManualCode));
+    }
+
+    [Fact]
+    public async Task Matters_page_shows_the_codes_and_says_what_each_app_will_not_show()
+    {
+        var options = new IpcOptions { PipeName = "HADA.T." + Guid.NewGuid().ToString("N")[..12], ClientName = "ui", TrustSameUser = true };
+        using var server = new IpcServer(_serviceBus, _serviceRegistry, Options.Create(options), NullLogger<IpcServer>.Instance, _control);
+        await server.StartAsync(CancellationToken.None);
+        await using var client = new ServiceControlClient(options);
+        _control.Settings = _control.Settings with { Matter = new MatterSettings(Enabled: true) };
+        _control.Matter = new MatterStatus(
+            true, EngineConnectionState.Connected, null, [new MatterAppStatus(1, 0x1217, "")], DateTimeOffset.UtcNow.AddMinutes(15), "MT:ABC", "34970112332");
+        await _serviceRegistry.RegisterAsync(new EntityDescriptor { Id = "cpu_load", Name = "CPU load", Kind = EntityKind.Sensor, UnitOfMeasurement = "%" });
+        await _serviceRegistry.RegisterAsync(new EntityDescriptor { Id = "audio_mute", Name = "Mute", Kind = EntityKind.Switch });
+        await _serviceRegistry.RegisterAsync(new EntityDescriptor { Id = "volume_level", Name = "Volume level", Kind = EntityKind.Number });
+        var settings = new SettingsViewModel(client, new NoDesktop(), isElevated: true);
+        await settings.LoadAsync();
+        var matter = new MatterViewModel(client, settings, new NoDesktop());
+
+        matter.Update(await client.GetMatterStatusAsync(), (await client.GetStatusAsync()).Entities);
+
+        Assert.True(matter.IsOn);
+        Assert.True(matter.ShowsCodes);
+        Assert.Equal("3497-011-2332", matter.ManualCode);
+        Assert.Equal("Amazon Alexa", Assert.Single(matter.Apps).Name);
+        Assert.Equal(3, matter.Reach.Count);
+        Assert.All(matter.Reach, row => Assert.Equal(MatterDevices.Apps.Count, row.Marks.Count));
+        var alexa = Assert.Single(matter.Missing, line => line.Connection == "Alexa").Text;
+        Assert.Contains("CPU load", alexa, StringComparison.Ordinal);
+        Assert.Contains("Volume level", alexa, StringComparison.Ordinal);
+        Assert.DoesNotContain("Mute", alexa, StringComparison.Ordinal);
+
+        // Before it is saved, so that the choice can be made by what it does.
+        settings.Matter.VolumeAsDimmer = true;
+        Assert.True(settings.IsDirty);
+        Assert.DoesNotContain("Volume level", Assert.Single(matter.Missing, line => line.Connection == "Alexa").Text, StringComparison.Ordinal);
+
+        await server.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
     public async Task Client_reports_when_the_service_is_not_running()
     {
         await Assert.ThrowsAsync<ServiceUnavailableException>(() => _client.GetStatusAsync());
@@ -217,6 +292,10 @@ public sealed class IpcControlTests : IAsyncDisposable
 
         public int TestCalls { get; private set; }
 
+        public MatterStatus Matter { get; set; } = new(true, EngineConnectionState.Connected, null, []);
+
+        public List<(MatterAction Action, int? App)> MatterActions { get; } = [];
+
         public Task<ServiceStatus> GetStatusAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new ServiceStatus(
                 "1.0.0",
@@ -225,9 +304,10 @@ public sealed class IpcControlTests : IAsyncDisposable
                 [],
                 [.. registry.Entities.Select(entity => new EntityStatus(entity, true, "service", null, null))]));
 
-        public Task<SettingsSnapshot> GetSettingsAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new SettingsSnapshot(
-                [new MqttServerSnapshot(Mqtt, false)], [new HomeAssistantServerSnapshot(HomeAssistant, false)], [], [CustomSensor], [], new UpdateSettings(IncludePrereleases: true)));
+        public SettingsSnapshot Settings { get; set; } = new(
+            [new MqttServerSnapshot(Mqtt, false)], [new HomeAssistantServerSnapshot(HomeAssistant, false)], [], [CustomSensor], [], new UpdateSettings(IncludePrereleases: true), new MatterSettings());
+
+        public Task<SettingsSnapshot> GetSettingsAsync(CancellationToken cancellationToken) => Task.FromResult(Settings);
 
         public Task<OperationResult> SaveSettingsAsync(SettingsUpdate settings, CancellationToken cancellationToken)
         {
@@ -253,6 +333,14 @@ public sealed class IpcControlTests : IAsyncDisposable
 
         public Task<UpdateCheckResult> CheckForUpdateAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new UpdateCheckResult(UpdateCheckOutcome.UpdateAvailable, DateTimeOffset.Now, "9.9.9", "https://example.com/v9.9.9"));
+
+        public Task<MatterStatus> GetMatterStatusAsync(CancellationToken cancellationToken) => Task.FromResult(Matter);
+
+        public Task<OperationResult> RunMatterActionAsync(MatterAction action, int? app, CancellationToken cancellationToken)
+        {
+            MatterActions.Add((action, app));
+            return Task.FromResult(new OperationResult(true));
+        }
     }
 
     private sealed class NoDesktop : IDesktop
