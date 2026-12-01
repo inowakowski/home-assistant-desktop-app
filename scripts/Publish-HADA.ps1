@@ -7,7 +7,8 @@
     them twice per architecture, into artifacts\installer:
       HADA-<version>-<x64|arm64>.msi            the installer
       HADA-<version>-<x64|arm64>-portable.zip   the same programs, to unpack and run without installing
-    Both architectures can be built on either.
+    Both architectures can be built on either. Needs Node.js as well, to bundle the Matter bridge (src\HADA.Matter),
+    and the network the first time: what runs the bridge is downloaded from nodejs.org and checked.
 
 .EXAMPLE
     .\scripts\Publish-HADA.ps1
@@ -35,11 +36,27 @@ and no administrator rights. Delete the whole folder to remove it.
 
 Start:   Start HADA.cmd   (or tray\HADA.Tray.exe)
 Stop:    Exit, in the menu of the HADA icon in the notification area   (or Stop HADA.cmd)
-Update:  stop HADA, replace the "service", "tray" and "app" folders with those of the
-         new version, and keep "data".
+Update:  stop HADA, replace the "service", "tray", "app" and "matter" folders with those
+         of the new version, and keep "data".
 
 https://github.com/inowakowski/home-assistant-desktop-app
 "@
+
+Write-Host 'Building the Matter bridge...' -ForegroundColor Cyan
+Push-Location (Join-Path $repoRoot 'src\HADA.Matter')
+try {
+    npm ci --ignore-scripts --no-audit --no-fund
+    if ($LASTEXITCODE -eq 0) {
+        npm run build
+    }
+
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Building the Matter bridge failed.'
+    }
+}
+finally {
+    Pop-Location
+}
 
 foreach ($arch in $Platform) {
     $rid = "win-$arch"
@@ -56,6 +73,12 @@ foreach ($arch in $Platform) {
         if ($LASTEXITCODE -ne 0) {
             throw "Publishing HADA.$app for $rid failed."
         }
+    }
+
+    Write-Host "Packing the Matter bridge for $rid..." -ForegroundColor Cyan
+    node (Join-Path $repoRoot 'src\HADA.Matter\package.mjs') $rid (Join-Path $publishRoot 'matter')
+    if ($LASTEXITCODE -ne 0) {
+        throw "Packing the Matter bridge for $rid failed."
     }
 
     Write-Host "Packing the portable copy for $arch..." -ForegroundColor Cyan
@@ -76,6 +99,7 @@ foreach ($arch in $Platform) {
     Copy-Item (Join-Path $publishRoot 'service') $portableRoot -Recurse
     Copy-Item (Join-Path $publishRoot 'tray') $portableRoot -Recurse
     Copy-Item (Join-Path $publishRoot 'app') $portableRoot -Recurse
+    Copy-Item (Join-Path $publishRoot 'matter') $portableRoot -Recurse
     Set-Content (Join-Path $portableRoot 'HADA.portable') $portableMarker -Encoding UTF8
     Set-Content (Join-Path $portableRoot 'Start HADA.cmd') "@echo off`r`nstart `"`" `"%~dp0tray\HADA.Tray.exe`"" -Encoding ASCII
     Set-Content (Join-Path $portableRoot 'Stop HADA.cmd') "@echo off`r`n`"%~dp0tray\HADA.Tray.exe`" --exit" -Encoding ASCII

@@ -43,6 +43,7 @@ public sealed partial class MatterEngine : ICommunicationEngine
     public const string IssueNotIncluded = "matter_not_included";
     public const string IssueNoNetwork = "matter_no_network";
     public const string IssueNoIPv6 = "matter_no_ipv6";
+    public const string IssuePublicNetwork = "matter_public_network";
     public const string IssuePortInUse = "matter_port_in_use";
     public const string IssuePortDenied = "matter_port_denied";
     public const string IssueNotPaired = "matter_not_paired";
@@ -56,6 +57,9 @@ public sealed partial class MatterEngine : ICommunicationEngine
     /// <summary>A network that changes does so in several steps.</summary>
     private static readonly TimeSpan NetworkDelay = TimeSpan.FromSeconds(5);
 
+    /// <summary>How often to look whether the firewall still keeps the network out; nothing tells when that changes.</summary>
+    private static readonly TimeSpan NetworkCheckInterval = TimeSpan.FromSeconds(15);
+
     private readonly IEventBus _bus;
     private readonly IEntityRegistry _registry;
     private readonly IEntityFilter _filter;
@@ -64,6 +68,7 @@ public sealed partial class MatterEngine : ICommunicationEngine
     private readonly IMatterStateStore _store;
     private readonly IMatterBridgeLauncher _launcher;
     private readonly Func<string?, LocalNetwork?> _chooseNetwork;
+    private readonly Func<LocalNetwork, bool>? _isClosed;
     private readonly ILogger _logger;
     private readonly string _deviceName;
 
@@ -82,6 +87,10 @@ public sealed partial class MatterEngine : ICommunicationEngine
     private volatile string? _issue;
 
     /// <param name="chooseNetwork">Finds the network interface to use; tests replace it.</param>
+    /// <param name="isClosed">
+    /// Whether the system's firewall keeps what is on that network from reaching the bridge, as the installed app's
+    /// rule does on a network marked as public; <see langword="null"/> where that cannot be told.
+    /// </param>
     public MatterEngine(
         IEventBus bus,
         IEntityRegistry registry,
@@ -90,8 +99,10 @@ public sealed partial class MatterEngine : ICommunicationEngine
         IMatterBridgeLauncher launcher,
         ILogger<MatterEngine> logger,
         IEntityFilter? filter = null,
-        Func<string?, LocalNetwork?>? chooseNetwork = null)
+        Func<string?, LocalNetwork?>? chooseNetwork = null,
+        Func<LocalNetwork, bool>? isClosed = null)
     {
+        _isClosed = isClosed;
         _bus = bus;
         _registry = registry;
         _options = options.Value;
@@ -160,6 +171,7 @@ public sealed partial class MatterEngine : ICommunicationEngine
         // Not started with the caller's token: the loops end through StopAsync, not when starting is cancelled.
         _running = Task.WhenAll(
             Task.Run(() => KeepRunningAsync(stopping), CancellationToken.None),
+            Task.Run(() => WatchNetworkAsync(stopping), CancellationToken.None),
             Task.Run(() => FollowAsync(readings, OnReadingAsync, stopping), CancellationToken.None),
             Task.Run(() => FollowAsync(registryChanges, OnRegistryChangeAsync, stopping), CancellationToken.None),
             Task.Run(() => FollowAsync(events, OnDeviceEventAsync, stopping), CancellationToken.None));
@@ -303,7 +315,7 @@ public sealed partial class MatterEngine : ICommunicationEngine
             }
 
             // What it said last, such as why it failed, has been taken in; only a bridge that said nothing is a riddle.
-            if (_issue is null or IssueNoIPv6)
+            if (_issue is null or IssueNoIPv6 or IssuePublicNetwork)
             {
                 _issue = IssueFailed;
                 LogBridgeEnded(_logger, bridge.Errors);
@@ -422,7 +434,7 @@ public sealed partial class MatterEngine : ICommunicationEngine
         {
             case "ready":
                 _status = _status with { QrCode = message.QrCode, ManualCode = message.ManualCode, Network = network.Name };
-                _issue = network.HasIPv6 ? null : IssueNoIPv6;
+                _issue = IssueOf(network);
                 _connection = EngineConnectionState.Connected;
                 LogReady(_logger, network.Name, _options.Port, _devices.Count);
                 return true;
@@ -599,6 +611,29 @@ public sealed partial class MatterEngine : ICommunicationEngine
 
         var end = char.IsHighSurrogate(name[length - 1]) ? length - 1 : length;
         return name[..end].TrimEnd();
+    }
+
+    private string? IssueOf(LocalNetwork network) =>
+        !network.HasIPv6 ? IssueNoIPv6 : _isClosed?.Invoke(network) == true ? IssuePublicNetwork : null;
+
+    private async Task WatchNetworkAsync(CancellationToken stopping)
+    {
+        using var timer = new PeriodicTimer(NetworkCheckInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stopping).ConfigureAwait(false))
+            {
+                // Only what is wrong with the network is looked at here; a bridge that failed says so itself.
+                if (_connection == EngineConnectionState.Connected && _chooseNetwork(_options.NetworkInterface) is { } network && network.Name == _network)
+                {
+                    _issue = IssueOf(network);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The engine is stopping.
+        }
     }
 
     private void OnNetworkChanged(object? sender, EventArgs e)

@@ -14,7 +14,14 @@ public sealed record LocalNetwork(string Name, string Description, bool IsWired,
 /// </summary>
 public static class LocalNetworks
 {
-    /// <summary>The interfaces that lead to a router, the one traffic to the internet takes first.</summary>
+    // Names of adapters that lead into a tunnel or to virtual machines. Some of them have a router, too.
+    private static readonly string[] VirtualAdapters =
+        ["ZeroTier", "Tailscale", "WireGuard", "Wintun", "OpenVPN", "TAP-", "VPN", "Hyper-V", "VMware", "VirtualBox", "Virtual"];
+
+    /// <summary>
+    /// The interfaces that lead to a router: real ones before those of VPNs and virtual machines, and of the real
+    /// ones the one traffic to the internet takes first.
+    /// </summary>
     public static IReadOnlyList<LocalNetwork> List()
     {
         try
@@ -25,7 +32,8 @@ public static class LocalNetworks
                 .. NetworkInterface.GetAllNetworkInterfaces()
                     .Where(LeadsToRouter)
                     .Select(network => (Network: network, Addresses: network.GetIPProperties().UnicastAddresses.Select(one => one.Address).ToArray()))
-                    .OrderByDescending(one => route is not null && one.Addresses.Contains(route))
+                    .OrderBy(one => IsVirtual(one.Network.Description))
+                    .ThenByDescending(one => route is not null && one.Addresses.Contains(route))
                     .ThenByDescending(one => IsWired(one.Network))
                     .ThenBy(one => one.Network.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(one => new LocalNetwork(
@@ -52,6 +60,9 @@ public static class LocalNetworks
             ? all.Count > 0 ? all[0] : null
             : all.FirstOrDefault(network => network.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
     }
+
+    internal static bool IsVirtual(string description) =>
+        VirtualAdapters.Any(name => description.Contains(name, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsWired(NetworkInterface network) =>
         network.NetworkInterfaceType is not (NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.Wwanpp or NetworkInterfaceType.Wwanpp2);

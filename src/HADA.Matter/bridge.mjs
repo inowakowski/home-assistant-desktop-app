@@ -184,6 +184,9 @@ async function setEntity(entity) {
     const endpoint = createEndpoint(entity, product);
     await aggregator.add(endpoint);
     devices.set(entity.id, { entity, endpoint });
+
+    // A device that was there before starts as it was then, whatever it is made with: some of its state is remembered.
+    await applyState(endpoint, entity, entity);
     listenTo(endpoint, entity, values => send({ type: "command", id: entity.id, ...values }));
 }
 

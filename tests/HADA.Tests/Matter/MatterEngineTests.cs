@@ -413,6 +413,20 @@ public sealed class MatterEngineTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Says_so_when_the_firewall_keeps_the_network_out()
+    {
+        _engine = new MatterEngine(
+            _bus, _registry, Options.Create(_options), _store, _launcher, NullLogger<MatterEngine>.Instance, null, _ => _network, network => network.Name == "Wi-Fi");
+        await _engine.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => !_launcher.Started.IsEmpty);
+
+        Bridge.Say(new { type = "ready", qrCode = "MT:ABC", manualCode = "34970112332" });
+
+        await WaitUntilAsync(() => _engine.Issue == MatterEngine.IssuePublicNetwork);
+        Assert.Equal(EngineConnectionState.Connected, _engine.State);
+    }
+
+    [Fact]
     public async Task Stopping_ends_the_bridge()
     {
         await StartReadyAsync();

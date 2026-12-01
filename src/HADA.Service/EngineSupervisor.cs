@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HADA.Core;
 using HADA.Core.Abstractions;
 using HADA.Core.Entities;
 using HADA.Engine.Matter;
@@ -33,6 +34,7 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
     private readonly IOptionsMonitor<MatterOptions>? _matterOptions;
     private readonly IMatterStateStore _matterState;
     private readonly IMatterBridgeLauncher? _matterBridge;
+    private readonly Func<LocalNetwork, bool>? _matterIsClosed;
     private readonly IOptionsMonitor<EntityOptions> _entityOptions;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger _logger;
@@ -61,8 +63,10 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
         INetworkLocation? networks = null,
         IOptionsMonitor<MatterOptions>? matterOptions = null,
         IMatterStateStore? matterState = null,
-        IMatterBridgeLauncher? matterBridge = null)
+        IMatterBridgeLauncher? matterBridge = null,
+        Func<LocalNetwork, bool>? matterIsClosed = null)
     {
+        _matterIsClosed = matterIsClosed;
         _matterOptions = matterOptions;
         _matterState = matterState ?? new InMemoryMatterStateStore();
         _matterBridge = matterBridge;
@@ -292,7 +296,8 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
                 new EngineSlot<MatterOptions>(
                     options => options.Enabled,
                     (options, engineFilter) => new MatterEngine(
-                        _bus, _registry, Options.Create(options), _matterState, _matterBridge, _loggerFactory.CreateLogger<MatterEngine>(), engineFilter)),
+                        _bus, _registry, Options.Create(options), _matterState, _matterBridge, _loggerFactory.CreateLogger<MatterEngine>(), engineFilter,
+                        isClosed: _matterIsClosed)),
             ];
         }
 
