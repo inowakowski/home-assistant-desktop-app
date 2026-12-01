@@ -45,7 +45,7 @@ let queue = Promise.resolve();
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 input.on("line", line => {
     if (line.trim()) {
-        queue = queue.then(() => handle(line)).catch(error => send({ type: "log", level: "error", text: problem(error) }));
+        queue = queue.then(() => handle(line)).catch(error => send({ type: "log", severity: "error", text: problem(error) }));
     }
 });
 input.on("close", () => {
@@ -277,7 +277,7 @@ async function stop() {
     try {
         await node?.close();
     } catch (error) {
-        send({ type: "log", level: "warning", text: problem(error) });
+        send({ type: "log", severity: "warning", text: problem(error) });
     }
 
     process.stdout.write("", () => process.exit());
@@ -291,6 +291,6 @@ function configureLog() {
     for (const destination of Object.values(Logger.destinations)) {
         // Standard output carries messages to the service, so the log goes there as one of them.
         destination.write = (text, message) =>
-            send({ type: "log", level: levels[message.level] ?? "info", text: text.replace(LOG_PREFIX, "") });
+            send({ type: "log", severity: levels[message.level] ?? "info", text: text.replace(LOG_PREFIX, "") });
     }
 }

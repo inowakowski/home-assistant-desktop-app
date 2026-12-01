@@ -22,6 +22,9 @@ namespace HADA.Ipc;
 [JsonDerivedType(typeof(LogsResponse), "logs")]
 [JsonDerivedType(typeof(CheckForUpdateRequest), "checkForUpdate")]
 [JsonDerivedType(typeof(UpdateCheckResponse), "updateCheck")]
+[JsonDerivedType(typeof(GetMatterStatusRequest), "getMatterStatus")]
+[JsonDerivedType(typeof(MatterStatusResponse), "matterStatus")]
+[JsonDerivedType(typeof(MatterActionRequest), "matterAction")]
 [JsonDerivedType(typeof(ErrorResponse), "error")]
 public abstract record IpcMessage;
 
@@ -79,6 +82,14 @@ public sealed record LogsResponse(Guid RequestId, IReadOnlyList<LogEntry> Entrie
 public sealed record CheckForUpdateRequest(Guid RequestId) : IpcRequest(RequestId);
 
 public sealed record UpdateCheckResponse(Guid RequestId, UpdateCheckResult Result) : IpcResponse(RequestId);
+
+public sealed record GetMatterStatusRequest(Guid RequestId) : IpcRequest(RequestId);
+
+public sealed record MatterStatusResponse(Guid RequestId, MatterStatus Status) : IpcResponse(RequestId);
+
+/// <summary>Requires an elevated administrator: it decides who can control this computer through Matter.</summary>
+/// <param name="App">Which app to remove.</param>
+public sealed record MatterActionRequest(Guid RequestId, MatterAction Action, int? App = null) : IpcRequest(RequestId);
 
 public enum IpcError
 {

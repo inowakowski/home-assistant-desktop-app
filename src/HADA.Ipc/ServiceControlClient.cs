@@ -51,6 +51,12 @@ public sealed class ServiceControlClient(IpcOptions? options = null) : IAsyncDis
     public async Task<UpdateCheckResult> CheckForUpdateAsync(CancellationToken cancellationToken = default) =>
         Expect<UpdateCheckResponse>(await SendAsync(new CheckForUpdateRequest(Guid.NewGuid()), cancellationToken).ConfigureAwait(false)).Result;
 
+    public async Task<MatterStatus> GetMatterStatusAsync(CancellationToken cancellationToken = default) =>
+        Expect<MatterStatusResponse>(await SendAsync(new GetMatterStatusRequest(Guid.NewGuid()), cancellationToken).ConfigureAwait(false)).Status;
+
+    public async Task<OperationResult> RunMatterActionAsync(MatterAction action, int? app = null, CancellationToken cancellationToken = default) =>
+        Expect<OperationResponse>(await SendAsync(new MatterActionRequest(Guid.NewGuid(), action, app), cancellationToken).ConfigureAwait(false)).Result;
+
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
