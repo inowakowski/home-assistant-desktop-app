@@ -17,6 +17,11 @@ jobs:
         with:
           global-json-file: global.json
 
+      # Bundles the Matter bridge. What is packed with it is the version src/HADA.Matter/runtime.json pins.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Build
         run: dotnet build -c Release
 
@@ -26,6 +31,30 @@ jobs:
       - name: Build installers and portable packages
         shell: pwsh
         run: ./scripts/Publish-HADA.ps1
+
+      # The installed service is SYSTEM, and runs the Matter bridge as Local Service. Tried here the same way, with the
+      # bridge that was just packed, in a task of SYSTEM's; nowhere else do these tests run.
+      - name: Test what the installed service does as SYSTEM
+        shell: pwsh
+        run: |
+          $folder = "$env:ProgramFiles\hada-matter-test"
+          Copy-Item artifacts/publish/win-x64/matter $folder -Recurse
+          $log = "$env:RUNNER_TEMP\system.log"
+          $cmd = "$env:RUNNER_TEMP\system.cmd"
+          $dotnet = (Get-Command dotnet).Source
+          Set-Content $cmd @(
+            "@set HADA_MATTER_FOLDER=$folder"
+            "@`"$dotnet`" test `"$env:GITHUB_WORKSPACE\tests\HADA.Tests`" -c Release --no-build --logger `"console;verbosity=normal`" --filter `"FullyQualifiedName~LocalServiceProcessTests|FullyQualifiedName~InstalledBridgeTests`" > `"$log`" 2>&1"
+            "@echo EXIT %ERRORLEVEL%>> `"$log`""
+          )
+          schtasks /create /tn hada-system /ru SYSTEM /sc once /st 00:00 /f /tr "`"$cmd`""
+          schtasks /run /tn hada-system
+          $until = (Get-Date).AddMinutes(4)
+          while ((Get-Date) -lt $until -and -not ((Test-Path $log) -and (Select-String -Path $log -Pattern '^EXIT ' -Quiet))) { Start-Sleep 2 }
+          Get-Content $log
+          schtasks /delete /tn hada-system /f
+          if (-not (Select-String -Path $log -Pattern '^EXIT 0' -Quiet)) { throw 'The tests failed.' }
+          if (Select-String -Path $log -Pattern 'Skipped' -Quiet) { throw 'The tests were skipped: they did not run as SYSTEM.' }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -90,6 +119,28 @@ jobs:
           grep -q "Application started" "$log"
           if grep -F -e "[ERR]" -e "[CRT]" "$log"; then exit 1; fi
 
+  # The Matter bridge, paired with and used by a Matter controller over the runner's own network.
+  matter:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build and test
+        working-directory: src/HADA.Matter
+        timeout-minutes: 10
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          npm test
+
   # The Linux packages, built on Linux: an AppImage, a .deb and an .rpm for x64 and arm64. Nobody has tried them on
   # Linux by hand yet, and their names say so. The x64 .deb is installed here and HADA started from it, as at
   # sign-in, with nobody looking: the app must start the service and be heard by it.
@@ -101,6 +152,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
 
       - name: Install the packaging tools
         run: |
@@ -121,6 +176,8 @@ jobs:
           rpm -qip HADA-*-linux-arm64-untested.rpm
           ./HADA-*-linux-x64-untested.AppImage --appimage-extract > /dev/null
           test -x squashfs-root/AppRun -a -x squashfs-root/opt/hada/app/HADA.App -a -x squashfs-root/opt/hada/service/HADA.Service
+          test -x squashfs-root/opt/hada/matter/HADA.Matter -a -f squashfs-root/opt/hada/matter/bridge.mjs -a -f squashfs-root/opt/hada/matter/LICENSE-Node.js.txt
+          squashfs-root/opt/hada/matter/HADA.Matter --permission "--allow-fs-read=$PWD/squashfs-root/opt/hada/matter/*" squashfs-root/opt/hada/matter/bridge.mjs < /dev/null
           rm -rf squashfs-root
 
       # Started in the background, as at sign-in: no window may open, so only the agent talks to the service.

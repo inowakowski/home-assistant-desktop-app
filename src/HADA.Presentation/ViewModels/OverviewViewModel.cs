@@ -254,7 +254,7 @@ public sealed class OverviewViewModel : ObservableObject
     {
         if (_matter.Count != matter.Count)
         {
-            AddCards(_matter, matter, "Connections_GroupMatter", "Connections_GroupMatter", Glyph.Wifi1, "connections#matter", "connections#matter");
+            AddCards(_matter, matter, "Connections_GroupMatter", "Connections_GroupMatter", Glyph.PlugConnected, "connections#matter", "connections#matter");
         }
     }
 

@@ -679,7 +679,7 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes and Wind
 <data name="Matter_Network" xml:space="preserve"><value>Network</value></data>
 <data name="Matter_NetworkAutomatic" xml:space="preserve"><value>Automatic</value></data>
 <data name="Matter_NetworkMissing" xml:space="preserve"><value>{0} (not connected)</value></data>
-<data name="Matter_NetworkHint" xml:space="preserve"><value>Where the computer is announced. On one network only, and never on a VPN.</value></data>
+<data name="Matter_NetworkHint" xml:space="preserve"><value>Where the computer is announced. On one network only, and on a VPN only if you choose it.</value></data>
 <data name="Matter_Port" xml:space="preserve"><value>Port (UDP)</value></data>
 <data name="Matter_PortHint" xml:space="preserve"><value>5540 is the usual one. Alexa may not work with another.</value></data>
 <data name="Matter_FailedTitle" xml:space="preserve"><value>That did not work</value></data>

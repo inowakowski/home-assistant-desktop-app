@@ -43,6 +43,20 @@ This is about a Home Assistant connected to directly, with or without the HADA i
 - **What HADA refuses.** Without TLS, HADA connects only to a broker at an address of the computer itself or of a private network, the same ones as above. The address checked is the very one connected to, after the name was looked up. The **Overview** page and the log then say why there is no connection, and HADA keeps trying, as a laptop may be back on the network where the name is a local one. A connection test is refused the same way.
 - **Lifting the refusal.** **Connect to this broker without encryption**, on the Connections page under the address (in the new window, under **TLS encryption**), lifts it for that one server, for a way that is encrypted by something else, such as a VPN with public addresses. Over the open internet, turn TLS on.
 
+## Matter
+
+*Not released yet.* With [Matter](../home-assistant/matter.md) switched on, the computer can be reached from the local network, which nothing else of HADA can. Off, which it is unless an administrator switched it on, nothing listens.
+
+- **A process of its own.** What listens is the Matter bridge, a separate program, and not the service. The installed service is SYSTEM; it runs the bridge as *Local Service*, without privileges, in a job that lets it start no other programs and ends it with the service. Node.js' permission model lets it read its own folder and nothing else, and write nowhere. In a portable copy and on Linux it runs as the user, with the same permission model.
+- **What it can ask for.** The bridge can only say "this device is to be on" or "at this level". The service checks each such wish against what is switched on and shared at that moment, and against the entity's range, as it does with commands from Home Assistant.
+- **Who can add the computer.** Nobody, until an administrator chooses **Show the code**, and then for 15 minutes. The service tells the code to administrators' windows only, and only during that time. Every connection is encrypted, and each app has keys of its own, which **Remove** makes useless.
+- **Who can press what is shared.** Everyone who uses the app in your home. The buttons that end what you are doing are therefore shared only when asked for.
+- **The keys** are kept encrypted in `matter.json` beside the settings, as passwords are. The bridge has no files; it hands the service what has to be kept.
+- **The firewall.** The installer allows the bridge, and no other program, to be reached over UDP, from the local subnet, on networks marked as private and in domains. It does so whether or not Matter is on; while it is off there is nothing to reach. A portable copy has no such rule, so Windows asks.
+- **Where it is announced.** On one network interface, and on a VPN's only if you choose it. Anyone on that network can see that the computer is there.
+- **What it is made of.** [matter.js](https://github.com/matter-js/matter.js) in a fixed version, bundled when HADA is built, and Node.js in a fixed version, downloaded from nodejs.org when HADA is built and checked against a checksum kept with the source. Both are updated with HADA.
+- **Not certified.** HADA identifies itself with the test certificates of the Matter standard, which everyone has. An app can therefore not tell that it is really HADA it is being connected to; the code, which only HADA and you know, is what makes sure of that.
+
 ## Everything else
 
 - **Program folder:** *new in 1.15.1.* The installer always puts HADA in `C:\Program Files\HADA` and no longer asks for a folder: the service runs as SYSTEM from there, and a folder elsewhere, on a drive's root for instance, would let every signed-in user change what it runs. An administrator who passes another folder on the command line (`INSTALLFOLDER=…`) gets it with rights of its own, not inherited: full control for SYSTEM and the administrators, reading and running for everyone else. The installed service also never takes itself for a [portable copy](../getting-started/portable.md), whatever lies next to its folder.

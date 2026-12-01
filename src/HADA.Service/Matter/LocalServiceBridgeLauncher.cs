@@ -30,8 +30,6 @@ public sealed class LocalServiceBridgeLauncher(MatterBridgeFiles files) : IMatte
 
     private sealed class RunningBridge : IMatterBridge
     {
-        private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(5);
-
         private readonly LocalServiceProcess _process;
         private readonly StreamReader _output;
         private readonly MatterBridgeErrors _errors = new();
@@ -45,33 +43,31 @@ public sealed class LocalServiceBridgeLauncher(MatterBridgeFiles files) : IMatte
 
         public string Errors => _errors.ToString();
 
-        public async Task WriteLineAsync(string line, CancellationToken cancellationToken)
+        // The pipes are not overlapped ones: what waits on them waits on a thread.
+        public Task WriteLineAsync(string line, CancellationToken cancellationToken)
         {
-            // The pipe is not an overlapped one: a write or read that waits cannot be cancelled, only given up on.
             var bytes = Encoding.UTF8.GetBytes(line + "\n");
-            await Task.Run(() => _process.Input.Write(bytes), CancellationToken.None).WaitAsync(cancellationToken).ConfigureAwait(false);
+            return Task.Run(() => _process.Input.Write(bytes), cancellationToken);
         }
 
-        public async Task<string?> ReadLineAsync(CancellationToken cancellationToken)
+        public Task<string?> ReadLineAsync() => Task.Run<string?>(() =>
         {
             try
             {
-                return await Task.Run(_output.ReadLine, CancellationToken.None).WaitAsync(cancellationToken).ConfigureAwait(false);
+                return _output.ReadLine();
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException)
             {
                 // The other end is gone, which a pipe tells in this way.
                 return null;
             }
-        }
+        });
 
-        public async ValueTask DisposeAsync()
-        {
-            // Its input ending asks the bridge to end; closing the job ends it when it does not.
-            await _process.Input.DisposeAsync().ConfigureAwait(false);
-            await _process.WaitForExitAsync(StopTimeout).ConfigureAwait(false);
-            _process.Dispose();
-        }
+        public void EndInput() => _process.Input.Dispose();
+
+        public void Kill() => _process.Kill();
+
+        public void Dispose() => _process.Dispose();
 
         private async Task ReadErrorsAsync()
         {

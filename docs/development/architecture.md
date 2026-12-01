@@ -17,15 +17,18 @@
 - **HADA.Tray** runs in the logged-in user's session on Windows. It reads things a service can't see, such as the focused window and the audio device, and streams them to the service over the `HADA.Session` named pipe. Commands from Home Assistant for the tray's entities come back over the same pipe.
 - **HADA.App** is the window, drawn with Avalonia, the same on Windows, Linux and macOS. The tray icon starts it as a process of its own, which exits when the window is closed: a window costs far more memory than the tray icon and the sensors, and this way that memory is only used while the window is open. It uses the same pipe to read status and logs and to change settings. On Windows the tray app also still has a window of its own (WPF), which the **New window (preview)** switch on the Settings page brings back. On Linux and macOS `HADA.App` is also the agent: it holds the tray icon or menu bar icon and the sensors of the user's session, starts the service as a child process, and has no administrator window to unlock, since the service runs as the user.
 - Sensors, actions and engines talk only through an in-process event bus (`HADA.Core`). Sensors never reference MQTT or WebSocket code.
-- There are two kinds of **communication engines**. Each stays idle until it is configured, and restarts by itself when its settings change:
+- There are three kinds of **communication engines**. Each stays idle until it is configured, and restarts by itself when its settings change:
   - **MQTT** (recommended). Uses MQTT discovery, so entities appear automatically with unique IDs, a device, and availability tracking through a last will. There is one engine per MQTT server, so one per Home Assistant, all fed from the same bus; the `EngineSupervisor` matches them to the servers in the settings by their ids.
   - **WebSocket/REST**. Needs no broker, but has the limitations listed [below](../home-assistant/websocket.md#limitations).
+  - **Matter**. Shares the computer with apps such as Google Home, without Home Assistant. The engine does not speak Matter itself: it runs the *bridge* (`src/HADA.Matter`, a Node.js program built on matter.js) as a process of its own and exchanges JSON lines with it, as `src/HADA.Matter/PROTOCOL.md` describes. The bridge listens on the network, so it runs with as few rights as possible and the service never does; see [Security](../reference/security.md#matter). Which entity is which kind of device, and which app shows it, is in `MatterDevices` in `HADA.Core`, which the window uses too.
 
 | Project | Purpose |
 |---|---|
 | `HADA.Core` | Models, event bus, entity registry and filter, engine abstraction, file logging, and the sensors and actions every system has (`Sensors`, `Actions`), which read and do through interfaces such as `ISystemReadings` or `IPowerControl`. `Unix` holds what Linux and macOS share |
 | `HADA.Engine.Mqtt` | MQTT engine (MQTTnet) |
 | `HADA.Engine.WebSocket` | Home Assistant WebSocket + REST engine |
+| `HADA.Engine.Matter` | Matter engine: runs the bridge, and translates between entities and Matter devices |
+| `HADA.Matter` | The Matter bridge (JavaScript, matter.js), with tests of its own that pair it with a Matter controller |
 | `HADA.Ipc` | Named pipe protocol: sensor stream and control API, server and clients |
 | `HADA.Platform.Windows` | Win32, Core Audio and WLAN readings, sensors and actions for Windows. The only project besides `HADA.Tray` that may call Windows APIs |
 | `HADA.Platform.Linux`, `HADA.Platform.MacOS` | The same for Linux (`/proc`, D-Bus, X11, `systemd-logind`) and for macOS (kernel statistics, `pmset`, CoreAudio, CoreGraphics, `osascript`) |

@@ -54,6 +54,9 @@ public sealed partial class MatterEngine : ICommunicationEngine
 
     private static readonly TimeSpan MaxRestartDelay = TimeSpan.FromMinutes(5);
 
+    /// <summary>How long the bridge has to say goodbye to the apps and hand over what it wants remembered.</summary>
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(5);
+
     /// <summary>A network that changes does so in several steps.</summary>
     private static readonly TimeSpan NetworkDelay = TimeSpan.FromSeconds(5);
 
@@ -292,37 +295,68 @@ public sealed partial class MatterEngine : ICommunicationEngine
         }
 
         var cameUp = false;
-        var bridge = _launcher.Start();
-        await using (bridge.ConfigureAwait(false))
+        using var bridge = _launcher.Start();
+        using var ended = new CancellationTokenSource();
+        using (cancellationToken.Register(() => _ = Task.Run(() => EndAsync(bridge, ended.Token), CancellationToken.None)))
         {
             try
             {
                 await IntroduceAsync(bridge, network!, cancellationToken).ConfigureAwait(false);
-                while (await bridge.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+
+                // Read to the end also when stopping: what it wants remembered comes last.
+                while (await bridge.ReadLineAsync().ConfigureAwait(false) is { } line)
                 {
                     if (MatterMessages.Parse(line) is { } message)
                     {
-                        cameUp |= await HandleAsync(message, network!, cancellationToken).ConfigureAwait(false);
+                        cameUp |= await HandleAsync(message, network!).ConfigureAwait(false);
                     }
                 }
             }
             finally
             {
+                await ended.CancelAsync().ConfigureAwait(false);
                 await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
                 _bridge = null;
                 _gate.Release();
                 _status = _status with { PairingOpenUntil = null, QrCode = null, ManualCode = null };
             }
+        }
 
-            // What it said last, such as why it failed, has been taken in; only a bridge that said nothing is a riddle.
-            if (_issue is null or IssueNoIPv6 or IssuePublicNetwork)
-            {
-                _issue = IssueFailed;
-                LogBridgeEnded(_logger, bridge.Errors);
-            }
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // What it said last, such as why it failed, has been taken in; only a bridge that said nothing is a riddle.
+        if (_issue is null or IssueNoIPv6 or IssuePublicNetwork)
+        {
+            _issue = IssueFailed;
+            LogBridgeEnded(_logger, bridge.Errors);
         }
 
         return cameUp;
+    }
+
+    /// <summary>Asks the bridge to end, and ends it if it has not in time.</summary>
+    /// <param name="ended">Cancelled once it has.</param>
+    private async Task EndAsync(IMatterBridge bridge, CancellationToken ended)
+    {
+        // Not while something is being written to it; unless it does not even read that.
+        if (!await _gate.WaitAsync(StopTimeout, CancellationToken.None).ConfigureAwait(false))
+        {
+            bridge.Kill();
+            return;
+        }
+
+        _bridge = null;
+        bridge.EndInput();
+        _gate.Release();
+        try
+        {
+            await Task.Delay(StopTimeout, ended).ConfigureAwait(false);
+            bridge.Kill();
+        }
+        catch (OperationCanceledException)
+        {
+            // It ended by itself.
+        }
     }
 
     /// <summary>Tells a bridge that was just started who the computer is and which devices it has.</summary>
@@ -428,7 +462,7 @@ public sealed partial class MatterEngine : ICommunicationEngine
     }
 
     /// <summary>Takes in what the bridge says. Returns whether it says that it is up.</summary>
-    private async Task<bool> HandleAsync(FromBridge message, LocalNetwork network, CancellationToken cancellationToken)
+    private async Task<bool> HandleAsync(FromBridge message, LocalNetwork network)
     {
         switch (message.Type)
         {
@@ -456,7 +490,7 @@ public sealed partial class MatterEngine : ICommunicationEngine
                 break;
 
             case "storage" when message.Data is { } data:
-                await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
                 try
                 {
                     _state = _state with { Storage = data };

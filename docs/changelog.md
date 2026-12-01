@@ -4,6 +4,7 @@ Installers are on the [releases page](https://github.com/inowakowski/home-assist
 
 ## Unreleased
 
+- **Matter, a third way to connect, as a test version**: HADA can share the computer directly with Google Home, Alexa, Apple Home and SmartThings, without Home Assistant. It is off until switched on under **Connections → Matter**, where a QR code adds the computer to an app. What an app will not show is said there, app by app and entity by entity: Matter has no counterpart for much of what a computer has. HADA is not certified for Matter, so Google Home needs a free project in Google's Developer Console. Tried with a Matter controller in software, and not yet with a real hub. The packages are about 30 MB larger for it. See [Matter](home-assistant/matter.md).
 - **No more packages for macOS.** HADA is not signed with an Apple developer certificate, so a Mac does not open the disk images downloaded from a release. They are no longer published, the releases from 1.13.1 to 1.15.1 no longer carry them, and the website and these pages no longer offer them. The page for Linux is now [Linux](getting-started/linux.md); Linux stays a preview.
 
 ## 1.15.1
