@@ -42,19 +42,30 @@ jobs:
           $log = "$env:RUNNER_TEMP\system.log"
           $cmd = "$env:RUNNER_TEMP\system.cmd"
           $dotnet = (Get-Command dotnet).Source
-          Set-Content $cmd @(
+          # The first line says who ran it, and that it ran at all.
+          Set-Content $cmd -Encoding ascii @(
+            "@whoami > `"$log`" 2>&1"
             "@set HADA_MATTER_FOLDER=$folder"
-            "@`"$dotnet`" test `"$env:GITHUB_WORKSPACE\tests\HADA.Tests`" -c Release --no-build --logger `"console;verbosity=normal`" --filter `"FullyQualifiedName~LocalServiceProcessTests|FullyQualifiedName~InstalledBridgeTests`" > `"$log`" 2>&1"
+            "@set DOTNET_CLI_TELEMETRY_OPTOUT=1"
+            "@set DOTNET_NOLOGO=1"
+            "@`"$dotnet`" test `"$env:GITHUB_WORKSPACE\tests\HADA.Tests`" -c Release --no-build --logger `"console;verbosity=normal`" --filter `"FullyQualifiedName~LocalServiceProcessTests|FullyQualifiedName~InstalledBridgeTests`" >> `"$log`" 2>&1"
             "@echo EXIT %ERRORLEVEL%>> `"$log`""
           )
-          schtasks /create /tn hada-system /ru SYSTEM /sc once /st 00:00 /f /tr "`"$cmd`""
-          schtasks /run /tn hada-system
-          $until = (Get-Date).AddMinutes(4)
+          $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\cmd.exe" -Argument "/d /c `"$cmd`""
+          $principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+          $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+          Register-ScheduledTask -TaskName hada-system -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+          Start-ScheduledTask -TaskName hada-system
+          $until = (Get-Date).AddMinutes(6)
           while ((Get-Date) -lt $until -and -not ((Test-Path $log) -and (Select-String -Path $log -Pattern '^EXIT ' -Quiet))) { Start-Sleep 2 }
-          Get-Content $log
-          schtasks /delete /tn hada-system /f
-          if (-not (Select-String -Path $log -Pattern '^EXIT 0' -Quiet)) { throw 'The tests failed.' }
-          if (Select-String -Path $log -Pattern 'Skipped' -Quiet) { throw 'The tests were skipped: they did not run as SYSTEM.' }
+          $info = Get-ScheduledTaskInfo -TaskName hada-system
+          'Task: last run {0}, result 0x{1:X}' -f $info.LastRunTime, $info.LastTaskResult
+          if (Test-Path $log) { Get-Content $log } else { 'The task wrote nothing.' }
+          Unregister-ScheduledTask -TaskName hada-system -Confirm:$false
+          if (-not ((Test-Path $log) -and (Select-String -Path $log -Pattern '^EXIT 0' -Quiet))) { throw 'The tests failed.' }
+
+          # Each test that is skipped, as one that is not run by SYSTEM is, says so on a line of its own.
+          if (Select-String -Path $log -Pattern '^\s*Skipped ' -Quiet) { throw 'The tests were skipped: they did not run as SYSTEM.' }
 
       - uses: actions/upload-artifact@v4
         with:
