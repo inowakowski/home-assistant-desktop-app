@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using HADA.Engine.Matter;
+using HADA.Platform.Windows.Network;
 using HADA.Service.Matter;
 using HADA.Tests.Platform;
 
@@ -48,4 +49,28 @@ public sealed class InstalledBridgeTests
         await Task.Delay(500);
         Assert.Empty(System.Diagnostics.Process.GetProcessesByName("HADA.Matter"));
     }
+
+    /// <summary>Node.js, as it is packed, run as Local Service: what the bridge can and cannot do there.</summary>
+    [SupportedOSPlatform("windows")]
+    private static async Task<string> RunNodeAsync(string script)
+    {
+        var folder = Environment.GetEnvironmentVariable("HADA_MATTER_FOLDER");
+        Assert.False(string.IsNullOrEmpty(folder), "HADA_MATTER_FOLDER is not set.");
+        using var process = LocalServiceProcess.Start(
+            Path.Combine(folder, "HADA.Matter.exe"), ["-e", script], folder, LocalServiceProcessTests.Environment);
+        return (await LocalServiceProcessTests.ReadAllAsync(process)).Trim();
+    }
+
+    [SystemFact]
+    [SupportedOSPlatform("windows")]
+    public async Task Gets_the_environment_it_is_given_and_nothing_of_the_services() =>
+        Assert.Equal("passed on|none", await RunNodeAsync("console.log(process.env.HADA_TEST + '|' + (process.env.ProgramData ?? 'none'))"));
+
+    [SystemFact]
+    [SupportedOSPlatform("windows")]
+    public async Task Can_start_no_programs_of_its_own() =>
+        Assert.Equal(
+            "refused",
+            await RunNodeAsync(
+                "try { require('child_process').execFileSync(process.env.SystemRoot + '/System32/whoami.exe'); console.log('started') } catch { console.log('refused') }"));
 }
