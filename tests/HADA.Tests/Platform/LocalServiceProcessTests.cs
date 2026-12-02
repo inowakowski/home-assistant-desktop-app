@@ -41,7 +41,7 @@ public sealed class LocalServiceProcessTests
     public async Task Runs_as_local_service_without_privileges()
     {
         using var process = LocalServiceProcess.Start(Path.Combine(System32, "whoami.exe"), ["/all"], System32, Environment);
-        var output = await new StreamReader(process.Output).ReadToEndAsync();
+        var output = await ReadAllAsync(process);
 
         Assert.True(await process.WaitForExitAsync(TimeSpan.FromSeconds(10)));
         Assert.Contains("S-1-5-19", output, StringComparison.Ordinal);
@@ -57,10 +57,10 @@ public sealed class LocalServiceProcessTests
         await process.Input.WriteAsync("from the service\r\n"u8.ToArray());
         process.Input.Dispose();
 
-        Assert.Contains("from the service", await new StreamReader(process.Output).ReadToEndAsync(), StringComparison.Ordinal);
+        Assert.Contains("from the service", await ReadAllAsync(process), StringComparison.Ordinal);
 
         using var shell = LocalServiceProcess.Start(Path.Combine(System32, "cmd.exe"), ["/d", "/c", "set"], System32, Environment);
-        var variables = await new StreamReader(shell.Output).ReadToEndAsync();
+        var variables = await ReadAllAsync(shell);
         Assert.Contains("HADA_TEST=passed on", variables, StringComparison.Ordinal);
         Assert.DoesNotContain("ProgramData=", variables, StringComparison.OrdinalIgnoreCase);
     }
@@ -72,7 +72,7 @@ public sealed class LocalServiceProcessTests
         using var process = LocalServiceProcess.Start(
             Path.Combine(System32, "cmd.exe"), ["/d", "/c", Path.Combine(System32, "whoami.exe")], System32, Environment);
 
-        Assert.DoesNotContain("local service", await new StreamReader(process.Output).ReadToEndAsync(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("local service", await ReadAllAsync(process), StringComparison.OrdinalIgnoreCase);
     }
 
     [SystemFact]
@@ -89,5 +89,20 @@ public sealed class LocalServiceProcessTests
         await Task.Delay(500);
 
         Assert.Equal(before, Count());
+    }
+
+    /// <summary>What the program wrote, once it has ended; a program that does not end in time fails the test, and is ended.</summary>
+    [SupportedOSPlatform("windows")]
+    private static async Task<string> ReadAllAsync(LocalServiceProcess process)
+    {
+        try
+        {
+            return await new StreamReader(process.Output).ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        catch (TimeoutException)
+        {
+            process.Kill();
+            throw;
+        }
     }
 }
