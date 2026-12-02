@@ -134,10 +134,23 @@ public sealed class KeepAwakeTests : IAsyncDisposable
         keepAwake.Release();
     }
 
-    // Read from /proc on Linux; elsewhere, any sleep started just now is ours, as no other test starts one.
-    private static bool IsChildOfThisProcess(Process process) =>
-        !OperatingSystem.IsLinux()
-        || (File.ReadAllText($"/proc/{process.Id}/stat").Split(' ') is var fields && fields.Length > 3 && fields[3] == Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    // Read from /proc on Linux, and asked of ps on macOS: a build machine runs a sleep of its own now and then.
+    private static bool IsChildOfThisProcess(Process process)
+    {
+        var self = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (OperatingSystem.IsLinux())
+        {
+            return File.ReadAllText($"/proc/{process.Id}/stat").Split(' ') is var fields && fields.Length > 3 && fields[3] == self;
+        }
+
+        using var ps = Process.Start(new ProcessStartInfo("ps", ["-o", "ppid=", "-p", process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)])
+        {
+            RedirectStandardOutput = true,
+        })!;
+        var parent = ps.StandardOutput.ReadToEnd().Trim();
+        ps.WaitForExit();
+        return parent == self;
+    }
 
     private static async Task WaitForStateAsync(IEventSubscription<TelemetryEvent> readings, string state)
     {
