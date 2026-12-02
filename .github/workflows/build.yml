@@ -222,7 +222,11 @@ jobs:
   # The Mac's disk images, built on a Mac: HADA.app for Apple silicon and for Intel. Nobody has tried them on a Mac by
   # hand yet, and their names say so. The Apple silicon app is taken out of its image, as a user drags it out, and
   # started as at sign-in, with nobody looking: it must start the service and be heard by it.
+  #
+  # Switched off until HADA is signed with an Apple developer certificate: without one a Mac does not open the app
+  # once it is downloaded, so the images are of no use to anyone. The tests still run on macOS (job portable).
   macos-packages:
+    if: false
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
