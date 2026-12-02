@@ -213,6 +213,10 @@ public sealed record MatterAppStatus(int Index, int VendorId, string Label);
 /// </param>
 /// <param name="ManualCode">The same as a number to type in.</param>
 /// <param name="Network">The network interface the computer is announced on.</param>
+/// <param name="Numbers">
+/// The number of each shared entity's device in Matter, by entity id. Apps that do not show the names HADA gives,
+/// such as Smart Life, show this number instead.
+/// </param>
 public sealed record MatterStatus(
     bool IsIncluded,
     EngineConnectionState State,
@@ -221,7 +225,8 @@ public sealed record MatterStatus(
     DateTimeOffset? PairingOpenUntil = null,
     string? QrCode = null,
     string? ManualCode = null,
-    string? Network = null)
+    string? Network = null,
+    IReadOnlyDictionary<string, int>? Numbers = null)
 {
     // Never let the codes end up in logs through the record's generated ToString.
     public override string ToString() => $"MatterStatus {{ State = {State}, Apps = {Apps.Count} }}";

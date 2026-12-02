@@ -189,6 +189,7 @@
                 <TextBlock Classes="sectionTitle" Text="{l:Tr Matter_WhereTitle}" />
                 <StackPanel Margin="18,0" Spacing="6">
                     <TextBlock Classes="secondary" Text="{l:Tr Matter_WhereHint}" TextWrapping="Wrap" />
+                    <TextBlock Classes="secondary" Text="{l:Tr Matter_NumbersHint}" TextWrapping="Wrap" />
                     <TextBlock Classes="strong" Text="{Binding Summary}" TextWrapping="Wrap" />
                     <ItemsControl ItemsSource="{Binding Missing}">
                         <ItemsControl.ItemTemplate>

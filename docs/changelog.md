@@ -2,6 +2,10 @@
 
 Installers are on the [releases page](https://github.com/inowakowski/home-assistant-desktop-app/releases). Versions before 1.0 were previews. The page keeps the newest versions only; an older one can still be built from its tag. **Versions before 1.15.1 have security flaws that 1.15.1 fixes**: update to it or a later one.
 
+## Unreleased
+
+- **Matter: the number of each device.** Smart Life, and other Tuya apps, do not show the names HADA gives the devices, and name them by a product of their own and a number. The table **Entity by entity** on the Matter page now gives each shared entity's number in Matter, which should be the one Smart Life shows, so that they can be told apart. See [Smart Life and other Tuya apps](home-assistant/matter.md#smart-life-and-other-tuya-apps).
+
 ## 1.15.2 (preview)
 
 Matter as a third way to connect, in a test version, and no more packages for macOS. A preview, so that Matter gets tried with real hubs before a stable version carries it.

@@ -194,7 +194,8 @@ public sealed partial class ServiceControl(
             status.PairingOpenUntil,
             status.QrCode,
             status.ManualCode,
-            status.Network));
+            status.Network,
+            status.Numbers));
     }
 
     public async Task<OperationResult> RunMatterActionAsync(MatterAction action, int? app, CancellationToken cancellationToken)

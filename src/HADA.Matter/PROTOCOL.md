@@ -40,7 +40,7 @@ A `state` has the values that mean something for the kind:
 | `type` | With | What it says |
 |---|---|---|
 | `ready` | `qrCode`, `manualCode` | It is up. The codes work only while pairing is open. |
-| `status` | `fabrics`: `index`, `vendorId`, `label`; `pairingOpenUntil`; `devices` | Sent whenever one of them changed. |
+| `status` | `fabrics`: `index`, `vendorId`, `label`; `pairingOpenUntil`; `devices`; `numbers`: the endpoint number of each device, by id | Sent whenever one of them changed. |
 | `command` | `id`, and `on` or `level` | A controller asked for this. |
 | `storage` | `data` | What has to be remembered changed. It contains keys: it is to be kept encrypted. |
 | `failed` | `code` (`port_in_use`, `port_denied`, `failed`), `text` | It could not start, and ends. |

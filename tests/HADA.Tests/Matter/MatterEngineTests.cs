@@ -117,8 +117,14 @@ public sealed class MatterEngineTests : IAsyncDisposable
         Assert.Equal(MatterEngine.IssueNotPaired, _engine.Issue);
         Assert.Equal("MT:ABC", _engine.Status.QrCode);
 
-        Bridge.Say(new { type = "status", fabrics = new[] { new { index = 1, vendorId = 0x6006, label = "Home" } } });
+        Bridge.Say(new
+        {
+            type = "status",
+            fabrics = new[] { new { index = 1, vendorId = 0x6006, label = "Home" } },
+            numbers = new Dictionary<string, int?> { ["audio_mute"] = 2, ["not_yet"] = null },
+        });
         await WaitUntilAsync(() => _engine.Status.Apps.Count == 1);
+        Assert.Equal(new Dictionary<string, int> { ["audio_mute"] = 2 }, _engine.Status.Numbers);
         Assert.Null(_engine.Issue);
         Assert.Equal(new MatterPairedApp(1, 0x6006, "Home"), _engine.Status.Apps[0]);
     }
