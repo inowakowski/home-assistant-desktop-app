@@ -89,7 +89,9 @@ public sealed class UnencryptedConnectionTests
             {
                 BaseUrl = PublicAddress,
                 AccessToken = "token",
-                MinReconnectDelay = TimeSpan.FromMilliseconds(50),
+
+                // Long enough not to be trying again, and connecting, by the time the state is looked at.
+                MinReconnectDelay = TimeSpan.FromSeconds(30),
             }),
             NullLogger<HaWebSocketEngine>.Instance);
 
