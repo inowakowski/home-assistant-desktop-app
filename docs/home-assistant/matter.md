@@ -67,7 +67,7 @@ The table follows what the makers of the apps list, as of December 2026: [Google
 
 ### Smart Life and other Tuya apps
 
-Smart Life adds the computer, but **does not show the names HADA gives**: it names each device after a product of its own catalogue, with a number, such as *W20-UBEA 7* for a switch or *Color Light 12* for a contact sensor, and may show it as another kind of device than it is. Others found the same with every Matter bridge; Tuya does not really support them. *Not released yet:* the table **Entity by entity** on the Matter page gives each shared entity's number in Matter. As far as is known, that is the number in the name Smart Life shows, so that you can tell the devices apart and rename them there, where Smart Life lets you.
+Smart Life adds the computer, but **does not show the names HADA gives**: it names each device after a product of its own catalogue, with a number, such as *W20-UBEA 7* for a switch or *Color Light 12* for a contact sensor, and may show it as another kind of device than it is. Others found the same with every Matter bridge; Tuya does not really support them. *New in 1.15.3:* the table **Entity by entity** on the Matter page gives each shared entity's number in Matter. As far as is known, that is the number in the name Smart Life shows, so that you can tell the devices apart and rename them there, where Smart Life lets you.
 
 ## What is shared
 
