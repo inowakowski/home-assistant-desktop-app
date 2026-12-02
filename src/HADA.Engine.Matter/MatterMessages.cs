@@ -90,6 +90,8 @@ internal sealed record FromBridge
 
     public IReadOnlyList<BridgeFabric>? Fabrics { get; init; }
 
+    public IReadOnlyDictionary<string, int?>? Numbers { get; init; }
+
     // command
     public string? Id { get; init; }
 

@@ -65,6 +65,10 @@ The page **Connections → Matter** says the same for the entities **you** have 
 
 The table follows what the makers of the apps list, as of December 2026: [Google](https://developers.home.google.com/matter/supported-devices), [Amazon](https://developer.amazon.com/en-US/docs/alexa/smarthome/supported-matter-device-categories.html), [SmartThings](https://partners.smartthings.com/matter), [Apple](https://support.apple.com/en-us/102135) and the code of Home Assistant. *Not certain* means that the maker does not say. They add kinds of devices now and then.
 
+### Smart Life and other Tuya apps
+
+Smart Life adds the computer, but **does not show the names HADA gives**: it names each device after a product of its own catalogue, with a number, such as *W20-UBEA 7* for a switch or *Color Light 12* for a contact sensor, and may show it as another kind of device than it is. Others found the same with every Matter bridge; Tuya does not really support them. *Not released yet:* the table **Entity by entity** on the Matter page gives each shared entity's number in Matter. As far as is known, that is the number in the name Smart Life shows, so that you can tell the devices apart and rename them there, where Smart Life lets you.
+
 ## What is shared
 
 Only what is switched on under **Entities** can be shared. Of that, **What is shared** on the Matter page picks by kind: switches and sliders, sensors, buttons, quick actions.

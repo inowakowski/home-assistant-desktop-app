@@ -187,7 +187,7 @@ public sealed class MatterViewModel : ObservableObject
             entity => entity.Entity.Id,
             row => row.Id,
             id => new MatterReachViewModel(id),
-            (row, entity) => row.Update(entity.Entity, sharing));
+            (row, entity) => row.Update(entity.Entity, sharing, _status.Numbers?.GetValueOrDefault(entity.Entity.Id)));
 
         var shared = enabled.Count(entity => MatterDevices.IsShared(entity.Entity, sharing));
         Summary = Loc.Format("Matter_Summary", shared, enabled.Count);
@@ -318,7 +318,8 @@ public sealed class MatterReachViewModel(string id) : ObservableObject
         private set => SetProperty(ref _isShared, value);
     }
 
-    public void Update(EntityDescriptor entity, MatterSharing sharing)
+    /// <param name="number">Its device's number in Matter, while it is shared and the bridge runs.</param>
+    public void Update(EntityDescriptor entity, MatterSharing sharing, int? number = null)
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(sharing);
@@ -327,7 +328,9 @@ public sealed class MatterReachViewModel(string id) : ObservableObject
         IsShared = MatterDevices.IsShared(entity, sharing);
 
         // Exchanged only when another, so that a list that was not changed is not drawn anew.
-        Kind = kind != MatterKind.None && !IsShared ? Loc.Get("Matter_NotShared") : Loc.Get($"Matter_Kind_{kind}");
+        Kind = kind != MatterKind.None && !IsShared ? Loc.Get("Matter_NotShared")
+            : number is { } shown && IsShared ? Loc.Format("Matter_KindNumber", Loc.Get($"Matter_Kind_{kind}"), shown)
+            : Loc.Get($"Matter_Kind_{kind}");
         IReadOnlyList<MatterMark> marks =
             [.. MatterDevices.Apps.Select(app => MarkOf(app, kind == MatterKind.None || !IsShared ? MatterReach.No : MatterDevices.ReachOf(kind, app)))];
         if (!marks.SequenceEqual(Marks))

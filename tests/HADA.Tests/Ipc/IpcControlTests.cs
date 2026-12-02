@@ -6,6 +6,7 @@ using HADA.Core.Entities;
 using HADA.Core.Messaging;
 using HADA.Ipc;
 using HADA.Presentation;
+using HADA.Presentation.Localization;
 using HADA.Presentation.ViewModels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -219,7 +220,8 @@ public sealed class IpcControlTests : IAsyncDisposable
         await using var client = new ServiceControlClient(options);
         _control.Settings = _control.Settings with { Matter = new MatterSettings(Enabled: true) };
         _control.Matter = new MatterStatus(
-            true, EngineConnectionState.Connected, null, [new MatterAppStatus(1, 0x1217, "")], DateTimeOffset.UtcNow.AddMinutes(15), "MT:ABC", "34970112332");
+            true, EngineConnectionState.Connected, null, [new MatterAppStatus(1, 0x1217, "")], DateTimeOffset.UtcNow.AddMinutes(15), "MT:ABC", "34970112332",
+            Numbers: new Dictionary<string, int> { ["audio_mute"] = 7, ["cpu_load"] = 3 });
         await _serviceRegistry.RegisterAsync(new EntityDescriptor { Id = "cpu_load", Name = "CPU load", Kind = EntityKind.Sensor, UnitOfMeasurement = "%" });
         await _serviceRegistry.RegisterAsync(new EntityDescriptor { Id = "audio_mute", Name = "Mute", Kind = EntityKind.Switch });
         await _serviceRegistry.RegisterAsync(new EntityDescriptor { Id = "volume_level", Name = "Volume level", Kind = EntityKind.Number });
@@ -239,6 +241,10 @@ public sealed class IpcControlTests : IAsyncDisposable
         Assert.Contains("CPU load", alexa, StringComparison.Ordinal);
         Assert.Contains("Volume level", alexa, StringComparison.Ordinal);
         Assert.DoesNotContain("Mute", alexa, StringComparison.Ordinal);
+
+        // Where an app shows its own names, the number tells which device is which; nothing that is not shared has one.
+        Assert.Equal(Loc.Format("Matter_KindNumber", Loc.Get("Matter_Kind_Outlet"), 7), Assert.Single(matter.Reach, row => row.Id == "audio_mute").Kind);
+        Assert.Equal(Loc.Get("Matter_Kind_None"), Assert.Single(matter.Reach, row => row.Id == "cpu_load").Kind);
 
         // Before it is saved, so that the choice can be made by what it does.
         settings.Matter.VolumeAsDimmer = true;

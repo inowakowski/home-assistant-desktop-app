@@ -65,6 +65,10 @@ Strona **Połączenia → Matter** mówi to samo o encjach, które **masz włąc
 
 Tabela jest oparta na tym, co podają twórcy aplikacji, stan na grudzień 2026: [Google](https://developers.home.google.com/matter/supported-devices), [Amazon](https://developer.amazon.com/en-US/docs/alexa/smarthome/supported-matter-device-categories.html), [SmartThings](https://partners.smartthings.com/matter), [Apple](https://support.apple.com/en-us/102135) oraz kod Home Assistant. *Niepewne* znaczy, że twórca tego nie podaje. Co jakiś czas dochodzą nowe rodzaje urządzeń.
 
+### Smart Life i inne aplikacje Tuya { #smart-life-and-other-tuya-apps }
+
+Smart Life dodaje komputer, ale **nie pokazuje nazw nadanych przez HADA**: każde urządzenie nazywa od produktu z własnego katalogu, z numerem, na przykład *W20-UBEA 7* dla przełącznika albo *Color Light 12* dla czujnika otwarcia, i może je pokazać jako inny rodzaj urządzenia, niż jest. Inni trafili na to samo z każdym mostkiem Matter; Tuya właściwie ich nie obsługuje. *Jeszcze niewydane:* tabela **Encja po encji** na stronie Matter podaje numer każdej udostępnianej encji w Matter. O ile wiadomo, to ten sam numer, który jest w nazwie w Smart Life, więc da się po nim rozróżnić urządzenia i przemianować je tam, gdzie Smart Life na to pozwala.
+
 ## Co jest udostępniane { #what-is-shared }
 
 Udostępnić można tylko to, co jest włączone na stronie **Encje**. Z tego **Co jest udostępniane** na stronie Matter wybiera według rodzaju: przełączniki i suwaki, sensory, przyciski, szybkie akcje.
