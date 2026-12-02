@@ -37,7 +37,7 @@
 | `HADA.App` | The window (Avalonia), and on Linux and macOS the agent as well |
 | `HADA.Tray` | The tray app on Windows (WPF): notifications, the media playback sensor (Windows Runtime), the dashboard window and the previous window (WPF-UI). The only project that targets `net10.0-windows`; every other one, tests included, targets plain `net10.0` |
 | `HADA.Tests` | xUnit tests, which run on Windows, Ubuntu and macOS in CI. A test of something only Windows has is marked for Windows |
-| `installer` | WiX project that packs the published apps into an MSI. Built by `scripts\Publish-HADA.ps1`, not by the solution. The packages for Linux and macOS are built by `scripts/package-linux.sh` and `scripts/package-macos.sh`, in CI |
+| `installer` | WiX project that packs the published apps into an MSI. Built by `scripts\Publish-HADA.ps1`, not by the solution. The packages for Linux are built by `scripts/package-linux.sh`, in CI; those for macOS by `scripts/package-macos.sh`, which CI does not run until HADA is signed for macOS |
 
 ## Installed and portable
 
