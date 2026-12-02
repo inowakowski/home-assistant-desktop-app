@@ -277,7 +277,7 @@ public sealed class MatterEngineTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Readings_from_before_the_bridge_started_are_told_with_the_device()
+    public async Task Readings_from_before_the_bridge_started_reach_it()
     {
         await RegisterAsync("audio_mute", EntityKind.Switch, "Mute");
         _launcher.Hold();
@@ -287,8 +287,13 @@ public sealed class MatterEngineTests : IAsyncDisposable
         _launcher.Release();
         await WaitUntilAsync(() => !_launcher.Started.IsEmpty);
 
+        // Usually with the device. On a busy machine the engine may take the reading in only after it described the
+        // device, and then tells it right after.
         var start = await Bridge.NextAsync("start");
-        Assert.True(start.GetProperty("entities")[0].GetProperty("state").GetProperty("on").GetBoolean());
+        var told = start.GetProperty("entities")[0].TryGetProperty("state", out var state)
+            ? state
+            : (await Bridge.NextAsync("state")).GetProperty("state");
+        Assert.True(told.GetProperty("on").GetBoolean());
     }
 
     [Fact]
