@@ -208,10 +208,8 @@ test("pairs with a controller, which then finds every entity", async () => {
     assert.equal(info.productId, 0x8000);
     assert.equal(info.nodeLabel, "Test computer");
     assert.equal(info.softwareVersionString, "1.15.1");
-    const { numbers } = bridge.messages.findLast(message => message.type === "status");
     for (const entity of entities) {
         const endpoint = await until(() => numberOf(entity.id), entity.id);
-        assert.equal(numbers[entity.id], endpoint.number, `the number of ${entity.id}`);
         const state = endpoint.stateOf(BridgedDeviceBasicInformationClient);
         assert.equal(state.nodeLabel, entity.name);
         assert.equal(state.reachable, entity.reachable !== false);

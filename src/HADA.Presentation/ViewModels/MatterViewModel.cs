@@ -187,7 +187,7 @@ public sealed class MatterViewModel : ObservableObject
             entity => entity.Entity.Id,
             row => row.Id,
             id => new MatterReachViewModel(id),
-            (row, entity) => row.Update(entity.Entity, sharing, _status.Numbers?.GetValueOrDefault(entity.Entity.Id)));
+            (row, entity) => row.Update(entity.Entity, sharing));
 
         var shared = enabled.Count(entity => MatterDevices.IsShared(entity.Entity, sharing));
         Summary = Loc.Format("Matter_Summary", shared, enabled.Count);
@@ -238,9 +238,14 @@ public sealed class MatterAppViewModel : ObservableObject
         [0x115F] = "Aqara Home",
         [0x117C] = "IKEA Home smart",
         [0x102E] = "LG ThinQ",
+        [TuyaVendorId] = "Smart Life (Tuya)",
     };
 
+    /// <summary>Tuya's apps, such as Smart Life, which add a bridge but do not support one.</summary>
+    private const int TuyaVendorId = 0x125D;
+
     private string _name = string.Empty;
+    private string _warning = string.Empty;
     private bool _isConfirming;
 
     public MatterAppViewModel(string id, Func<int, Task> remove, Func<bool> canRemove)
@@ -259,6 +264,21 @@ public sealed class MatterAppViewModel : ObservableObject
         private set => SetProperty(ref _name, value);
     }
 
+    /// <summary>That the computer does not work in this app, though the app has it.</summary>
+    public string Warning
+    {
+        get => _warning;
+        private set
+        {
+            if (SetProperty(ref _warning, value))
+            {
+                OnPropertyChanged(nameof(HasWarning));
+            }
+        }
+    }
+
+    public bool HasWarning => Warning.Length > 0;
+
     public bool IsConfirming
     {
         get => _isConfirming;
@@ -276,6 +296,7 @@ public sealed class MatterAppViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(app);
         var vendor = Vendors.TryGetValue(app.VendorId, out var known) ? known : Loc.Format("Matter_UnknownApp", $"0x{app.VendorId:X4}");
         Name = app.Label.Trim() is { Length: > 0 } label && label != vendor ? $"{vendor} ({label})" : vendor;
+        Warning = app.VendorId == TuyaVendorId ? Loc.Get("Matter_TuyaWarning") : string.Empty;
     }
 }
 
@@ -318,8 +339,7 @@ public sealed class MatterReachViewModel(string id) : ObservableObject
         private set => SetProperty(ref _isShared, value);
     }
 
-    /// <param name="number">Its device's number in Matter, while it is shared and the bridge runs.</param>
-    public void Update(EntityDescriptor entity, MatterSharing sharing, int? number = null)
+    public void Update(EntityDescriptor entity, MatterSharing sharing)
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(sharing);
@@ -328,9 +348,7 @@ public sealed class MatterReachViewModel(string id) : ObservableObject
         IsShared = MatterDevices.IsShared(entity, sharing);
 
         // Exchanged only when another, so that a list that was not changed is not drawn anew.
-        Kind = kind != MatterKind.None && !IsShared ? Loc.Get("Matter_NotShared")
-            : number is { } shown && IsShared ? Loc.Format("Matter_KindNumber", Loc.Get($"Matter_Kind_{kind}"), shown)
-            : Loc.Get($"Matter_Kind_{kind}");
+        Kind = kind != MatterKind.None && !IsShared ? Loc.Get("Matter_NotShared") : Loc.Get($"Matter_Kind_{kind}");
         IReadOnlyList<MatterMark> marks =
             [.. MatterDevices.Apps.Select(app => MarkOf(app, kind == MatterKind.None || !IsShared ? MatterReach.No : MatterDevices.ReachOf(kind, app)))];
         if (!marks.SequenceEqual(Marks))

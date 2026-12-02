@@ -67,7 +67,9 @@ Tabela jest oparta na tym, co podają twórcy aplikacji, stan na grudzień 2026:
 
 ### Smart Life i inne aplikacje Tuya { #smart-life-and-other-tuya-apps }
 
-Smart Life dodaje komputer, ale **nie pokazuje nazw nadanych przez HADA**: każde urządzenie nazywa od produktu z własnego katalogu, z numerem, na przykład *W20-UBEA 7* dla przełącznika albo *Color Light 12* dla czujnika otwarcia, i może je pokazać jako inny rodzaj urządzenia, niż jest. Inni trafili na to samo z każdym mostkiem Matter; Tuya właściwie ich nie obsługuje. *Nowe w wersji 1.15.3:* tabela **Encja po encji** na stronie Matter podaje numer każdej udostępnianej encji w Matter. O ile wiadomo, to ten sam numer, który jest w nazwie w Smart Life, więc da się po nim rozróżnić urządzenia i przemianować je tam, gdzie Smart Life na to pozwala.
+**Smart Life i inne aplikacje firmy Tuya nie obsługują mostów Matter**, a HADA jest takim mostem. Smart Life i tak doda komputer, ale każde urządzenie nazwie od produktu z własnego katalogu, na przykład *WD-6ES*, i **ani nie pokaże jego stanu, ani nie przekaże tego, co tam przełączysz**. Most nie może tego zmienić; twórcy matter.js, na którym zbudowany jest most HADA, [wymieniają to wśród znanych problemów](https://github.com/matter-js/matter.js/blob/main/docs/KNOWN_ISSUES.md#tuya). Usuń komputer ze Smart Life i dodaj go do innej aplikacji. Strona Matter oznacza Smart Life w części **Aplikacje, w których jest ten komputer**.
+
+Wersja 1.15.3 pokazywała numer każdego urządzenia w Matter w nadziei, że Smart Life nazywa po nim urządzenia. Tak nie jest, więc numeru już nie ma.
 
 ## Co jest udostępniane { #what-is-shared }
 
