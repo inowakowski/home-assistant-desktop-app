@@ -496,7 +496,8 @@ public sealed partial class MatterEngine : ICommunicationEngine
 
                 break;
 
-            case "storage" when message.Data is { } data:
+            // The computer's. A device of its own's, which has an id, is not kept by this engine yet (PROTOCOL.md).
+            case "storage" when message.Data is { } data && message.Id is null:
                 await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
                 try
                 {

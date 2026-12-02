@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test --test-timeout=180000 \"test/*.test.mjs\""
+    "test": "node --test --test-concurrency=1 --test-timeout=180000 \"test/*.test.mjs\""
   },
   "dependencies": {
     "@matter/main": "0.18.1",
