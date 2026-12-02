@@ -1,6 +1,6 @@
 # Matter: Google Home, Apple Home, Alexa, SmartThings
 
-*Jeszcze niewydane. Wersja testowa: sprawdzona z programowym kontrolerem Matter, a jeszcze nie z hubem Google, Apple, Amazona ani Samsunga.*
+*Nowe w wersji 1.15.2, jako wersja testowa: sprawdzona z programowym kontrolerem Matter, a jeszcze nie z hubem Google, Apple, Amazona ani Samsunga.*
 
 Matter to wspólny standard inteligentnego domu. Dzięki niemu HADA udostępnia komputer **bezpośrednio** aplikacjom, które go obsługują, na przykład Google Home. Home Assistant nie jest do tego potrzebny, a połączenia z Home Assistant zostają bez zmian; można używać obu naraz.
 

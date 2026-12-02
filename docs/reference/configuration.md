@@ -59,7 +59,7 @@ You can also configure the service without the window, through `appsettings.json
 | `HomeAssistant:DeviceEventType` | `hada_event` | Event type the WebSocket engine fires for quick actions and notification buttons |
 | `*:DeviceId` | machine name | Used in topics and entity IDs. Lowercased, and anything other than letters and digits becomes `_` (`DESKTOP-01` → `desktop_01`) |
 | `*:DeviceName` | machine name | Device and friendly-name prefix shown in Home Assistant |
-| `Matter:Enabled` | `false` | *Not released yet.* Shares the computer through [Matter](../home-assistant/matter.md) |
+| `Matter:Enabled` | `false` | *New in 1.15.2.* Shares the computer through [Matter](../home-assistant/matter.md) |
 | `Matter:DeviceName` | machine name | What the computer is called in the apps; at most 32 characters |
 | `Matter:Port` | `5540` | The UDP port listened on |
 | `Matter:NetworkInterface` | *(empty = chosen by HADA)* | The network interface to announce the computer on, by the system's name for it, e.g. `Wi-Fi` or `eth0` |

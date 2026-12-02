@@ -45,7 +45,7 @@ This is about a Home Assistant connected to directly, with or without the HADA i
 
 ## Matter
 
-*Not released yet.* With [Matter](../home-assistant/matter.md) switched on, the computer can be reached from the local network, which nothing else of HADA can. Off, which it is unless an administrator switched it on, nothing listens.
+*New in 1.15.2.* With [Matter](../home-assistant/matter.md) switched on, the computer can be reached from the local network, which nothing else of HADA can. Off, which it is unless an administrator switched it on, nothing listens.
 
 - **A process of its own.** What listens is the Matter bridge, a separate program, and not the service. The installed service is SYSTEM; it runs the bridge as *Local Service*, without privileges, in a job that lets it start no other programs and ends it with the service. Node.js' permission model lets it read its own folder and nothing else, and write nowhere. In a portable copy and on Linux it runs as the user, with the same permission model.
 - **What it can ask for.** The bridge can only say "this device is to be on" or "at this level". The service checks each such wish against what is switched on and shared at that moment, and against the entity's range, as it does with commands from Home Assistant.
