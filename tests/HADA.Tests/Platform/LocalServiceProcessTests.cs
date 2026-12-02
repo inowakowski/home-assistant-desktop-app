@@ -61,8 +61,8 @@ public sealed class LocalServiceProcessTests
 
         using var shell = LocalServiceProcess.Start(Path.Combine(System32, "cmd.exe"), ["/d", "/c", "set"], System32, Environment);
         var variables = await ReadAllAsync(shell);
-        Assert.Contains("HADA_TEST=passed on", variables, StringComparison.Ordinal);
-        Assert.DoesNotContain("ProgramData=", variables, StringComparison.OrdinalIgnoreCase);
+        Assert.True(variables.Contains("HADA_TEST=passed on", StringComparison.Ordinal), $"cmd /c set wrote: {variables}");
+        Assert.False(variables.Contains("ProgramData=", StringComparison.OrdinalIgnoreCase), $"cmd /c set wrote: {variables}");
     }
 
     [SystemFact]
@@ -70,25 +70,25 @@ public sealed class LocalServiceProcessTests
     public async Task Can_start_no_programs_of_its_own()
     {
         using var process = LocalServiceProcess.Start(
-            Path.Combine(System32, "cmd.exe"), ["/d", "/c", Path.Combine(System32, "whoami.exe")], System32, Environment);
+            Path.Combine(System32, "cmd.exe"), ["/d", "/c", $"echo started& {Path.Combine(System32, "whoami.exe")}"], System32, Environment);
+        var output = await ReadAllAsync(process);
 
-        Assert.DoesNotContain("local service", await ReadAllAsync(process), StringComparison.OrdinalIgnoreCase);
+        // It ran, and what it tried to start did not.
+        Assert.True(output.Contains("started", StringComparison.Ordinal), $"cmd wrote: {output}");
+        Assert.False(output.Contains("local service", StringComparison.OrdinalIgnoreCase), $"cmd wrote: {output}");
     }
 
     [SystemFact]
     [SupportedOSPlatform("windows")]
-    public async Task Ends_when_it_is_disposed_of()
+    public async Task Is_ended_whatever_it_is_doing()
     {
-        int Count() => System.Diagnostics.Process.GetProcessesByName("more").Length;
-        var before = Count();
-        var process = LocalServiceProcess.Start(Path.Combine(System32, "more.com"), [], System32, Environment);
+        // It waits for input that never comes.
+        using var process = LocalServiceProcess.Start(Path.Combine(System32, "more.com"), [], System32, Environment);
         Assert.False(await process.WaitForExitAsync(TimeSpan.FromMilliseconds(300)));
-        Assert.Equal(before + 1, Count());
 
-        process.Dispose();
-        await Task.Delay(500);
+        process.Kill();
 
-        Assert.Equal(before, Count());
+        Assert.True(await process.WaitForExitAsync(TimeSpan.FromSeconds(5)));
     }
 
     /// <summary>What the program wrote, once it has ended; a program that does not end in time fails the test, and is ended.</summary>
