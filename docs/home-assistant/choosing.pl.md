@@ -18,7 +18,7 @@ HADA może rozmawiać z Home Assistant na trzy sposoby. Nie wykluczają się i �
 | Działa, gdy komputer jest poza domem | Tylko jeśli do brokera da się dostać z zewnątrz | Tak, przez zewnętrzny adres Home Assistant | Tak, przez zewnętrzny adres Home Assistant |
 | Home Assistant od razu wie, że komputer zniknął | Tak | Tylko gdy HADA została zamknięta poprawnie | Tak |
 
-Żeby udostępnić komputer w Google Home, Alexie, Apple Home albo SmartThings **bez** Home Assistanta, jest obok tych trzech osobna droga: [Matter](matter.md), w wersji testowej. *Jeszcze niewydane.*
+Żeby udostępnić komputer w Google Home, Alexie, Apple Home albo SmartThings **bez** Home Assistanta, jest obok tych trzech osobna droga: [Matter](matter.md), w wersji testowej. *Nowe w wersji 1.15.2.*
 
 We wszystkich trzech komputer jest w Home Assistant urządzeniem z encjami, które można przemianować i przypisać do pomieszczenia.
 
