@@ -107,6 +107,21 @@ public sealed class MatterEngineTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task What_a_device_of_its_own_remembers_is_not_taken_for_the_computers()
+    {
+        await StartAsync();
+        await Bridge.NextAsync("start");
+        Bridge.Say(new { type = "storage", data = "keys" });
+        await WaitUntilAsync(() => _store.Load()?.Storage == "keys");
+
+        // The bridge says its messages in order: once the status is taken in, so is what came before it.
+        Bridge.Say(new { type = "storage", id = "audio_mute", data = "its own keys" });
+        Bridge.Say(new { type = "status", fabrics = new[] { new { index = 1, vendorId = 0x6006, label = "Home" } } });
+        await WaitUntilAsync(() => _engine!.Status.Apps.Count == 1);
+        Assert.Equal("keys", _store.Load()?.Storage);
+    }
+
+    [Fact]
     public async Task Is_connected_once_the_bridge_is_up_and_says_when_it_is_in_no_app()
     {
         await StartAsync();

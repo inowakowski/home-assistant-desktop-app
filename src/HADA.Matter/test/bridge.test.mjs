@@ -1,124 +1,15 @@
 // The bundled bridge, paired with and used by a Matter controller: the one matter.js has. They talk over this
 // computer's own network, as a hub would.
-import { config } from "@matter/nodejs/config";
-
-config.loadProcessArgv = false;
-config.loadConfigFile = false;
-config.initializeStorage = false;
-config.trapProcessSignals = false;
-
-const { Crypto, Environment, Logger, LogLevel, MemoryStorageDriver, ServerNode, StorageService } = await import("@matter/main");
-const { ControllerBehavior } = await import("@matter/main/node");
-const { PaseClient } = await import("@matter/main/protocol");
-const { BasicInformationClient } = await import("@matter/main/behaviors/basic-information");
-const { BridgedDeviceBasicInformationClient } = await import("@matter/main/behaviors/bridged-device-basic-information");
-const { BooleanStateClient } = await import("@matter/main/behaviors/boolean-state");
-const { DescriptorClient } = await import("@matter/main/behaviors/descriptor");
-const { IlluminanceMeasurementClient } = await import("@matter/main/behaviors/illuminance-measurement");
-const { LevelControlClient } = await import("@matter/main/behaviors/level-control");
-const { OccupancySensingClient } = await import("@matter/main/behaviors/occupancy-sensing");
-const { OnOffClient } = await import("@matter/main/behaviors/on-off");
-const { PressureMeasurementClient } = await import("@matter/main/behaviors/pressure-measurement");
-const { RelativeHumidityMeasurementClient } = await import("@matter/main/behaviors/relative-humidity-measurement");
-const { AdministratorCommissioningClient } = await import("@matter/main/behaviors/administrator-commissioning");
-const { SwitchClient } = await import("@matter/main/behaviors/switch");
-const { TemperatureMeasurementClient } = await import("@matter/main/behaviors/temperature-measurement");
+import {
+    AdministratorCommissioningClient, BasicInformationClient, BooleanStateClient, Bridge, BridgedDeviceBasicInformationClient,
+    Crypto, DescriptorClient, Environment, IlluminanceMeasurementClient, LevelControlClient, OccupancySensingClient,
+    OnOffClient, PaseClient, PressureMeasurementClient, RelativeHumidityMeasurementClient, SwitchClient,
+    TemperatureMeasurementClient, freePort, networkInterface, prepareController, startController, until, wait,
+} from "./harness.mjs";
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { createSocket } from "node:dgram";
-import { once } from "node:events";
-import { networkInterfaces } from "node:os";
-import { resolve } from "node:path";
-import { createInterface } from "node:readline";
 import { after, before, test } from "node:test";
-
-Logger.level = LogLevel.ERROR;
-
-const dist = resolve(import.meta.dirname, "../dist");
-const wait = milliseconds => new Promise(done => setTimeout(done, milliseconds));
-
-/** Waits until `check` gives something other than undefined and false. */
-async function until(check, what, seconds = 20) {
-    for (let round = 0; round < seconds * 20; round++) {
-        const result = await check();
-        if (result !== undefined && result !== false) {
-            return result;
-        }
-
-        await wait(50);
-    }
-
-    assert.fail(`It took too long: ${what}`);
-}
-
-/** The network interface this computer reaches others through: a hub would be there, and not on a VPN's or a virtual one. */
-async function networkInterface() {
-    const socket = createSocket("udp4");
-    socket.connect(9, "192.0.2.1");
-    await once(socket, "connect");
-    const { address } = socket.address();
-    socket.close();
-    return Object.entries(networkInterfaces()).find(([, addresses]) => addresses.some(one => one.address === address))[0];
-}
-
-async function freePort() {
-    const socket = createSocket("udp6");
-    socket.bind(0);
-    await once(socket, "listening");
-    const { port } = socket.address();
-    socket.close();
-    return port;
-}
-
-/** The bridge, run as the service runs it. */
-class Bridge {
-    messages = [];
-    storage = undefined;
-
-    constructor() {
-        this.process = spawn(process.execPath, ["--permission", `--allow-fs-read=${dist}/*`, `${dist}/bridge.mjs`], {
-            stdio: ["pipe", "pipe", "pipe"],
-        });
-        this.errors = "";
-        this.process.stderr.on("data", data => (this.errors += data));
-        createInterface({ input: this.process.stdout }).on("line", line => {
-            const message = JSON.parse(line);
-            if (message.type === "storage") {
-                this.storage = message.data;
-            }
-
-            this.messages.push(message);
-        });
-    }
-
-    send(message) {
-        this.process.stdin.write(JSON.stringify(message) + "\n");
-    }
-
-    /** The next message that fits, looked for among those that have not been taken. */
-    async take(fits, what) {
-        return await until(() => {
-            const index = this.messages.findIndex(fits);
-            if (index >= 0) {
-                return this.messages.splice(index, 1)[0];
-            }
-
-            assert.equal(this.process.exitCode, null, `The bridge ended. ${this.errors}`);
-        }, what);
-    }
-
-    async stop() {
-        if (this.process.exitCode === null) {
-            const exited = once(this.process, "exit");
-            this.process.stdin.end();
-            await exited;
-        }
-
-        return this.process.exitCode;
-    }
-}
 
 const entities = [
     { id: "audio_mute", kind: "outlet", name: "Mute", state: { on: true } },
@@ -157,21 +48,13 @@ const numberOf = id =>
     [...peer.endpoints].find(endpoint => endpoint.maybeStateOf(BridgedDeviceBasicInformationClient)?.uniqueId === entities.find(e => e.id === id).uniqueId);
 
 before(async () => {
-    const storage = Environment.default.get(StorageService);
-    storage.registerDriver(MemoryStorageDriver);
-    storage.configuredDriver = MemoryStorageDriver.id;
     settings.port = await freePort();
     settings.networkInterface = await networkInterface();
-    Environment.default.vars.set("mdns.networkInterface", settings.networkInterface);
+    prepareController(settings.networkInterface);
     bridge = new Bridge();
     bridge.send(settings);
     ({ qrCode, manualCode } = await bridge.take(message => message.type === "ready", "the bridge to start"));
-    controller = await ServerNode.create(ServerNode.RootEndpoint.with(ControllerBehavior), {
-        id: "controller",
-        network: { port: await freePort(), ble: false },
-        controller: { adminFabricLabel: "Test app", ble: false },
-    });
-    await controller.start();
+    controller = await startController("Test app");
 });
 
 after(async () => {
