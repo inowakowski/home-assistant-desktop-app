@@ -694,6 +694,6 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes and Wind
 <data name="Validation_MatterPort" xml:space="preserve"><value>The port of Matter must be between 1024 and 65535.</value></data>
 <data name="Reach_Matter" xml:space="preserve"><value>has no counterpart for {0}, so no app shows them. What each app shows is under Connections → Matter.</value></data>
 <data name="Issue_matter_public_network" xml:space="preserve"><value>Windows has this network marked as public, and its firewall keeps the apps out. If it is your home network, mark it as private: Settings → Network &amp; internet → Wi-Fi or Ethernet → the network → Private network.</value></data>
-<data name="Matter_KindNumber" xml:space="preserve"><value>{0} · number {1}</value></data>
-<data name="Matter_NumbersHint" xml:space="preserve"><value>Apps that do not show the names HADA gives, such as Smart Life, name each device by a kind of their own and its number. The numbers are in the table below, beside each entity.</value></data>
+<data name="Matter_Before4" xml:space="preserve"><value>Smart Life and other Tuya apps will not do: they do not support Matter bridges, and HADA is one.</value></data>
+<data name="Matter_TuyaWarning" xml:space="preserve"><value>Tuya apps, such as Smart Life, do not support Matter bridges: they show the devices under names of their own, and neither their state nor what you switch there reaches this computer. Remove it here or there, and use another app.</value></data>
 </root>

@@ -19,14 +19,12 @@ namespace HADA.Engine.Matter;
 public sealed record MatterPairedApp(int Index, int VendorId, string Label);
 
 /// <summary>How the engine is doing, with the codes to add the computer to an app with.</summary>
-/// <param name="Numbers">The number of each shared entity's device in Matter, by entity id.</param>
 public sealed record MatterEngineStatus(
     IReadOnlyList<MatterPairedApp> Apps,
     DateTimeOffset? PairingOpenUntil = null,
     string? QrCode = null,
     string? ManualCode = null,
-    string? Network = null,
-    IReadOnlyDictionary<string, int>? Numbers = null)
+    string? Network = null)
 {
     // Never let the codes end up in logs through the record's generated ToString.
     public override string ToString() => $"MatterEngineStatus {{ Apps = {Apps.Count} }}";
@@ -486,10 +484,7 @@ public sealed partial class MatterEngine : ICommunicationEngine
                     LogApps(_logger, apps.Length);
                 }
 
-                var numbers = (message.Numbers ?? new Dictionary<string, int?>())
-                    .Where(device => device.Value is not null)
-                    .ToDictionary(device => device.Key, device => device.Value!.Value, StringComparer.Ordinal);
-                _status = _status with { Apps = apps, PairingOpenUntil = message.PairingOpenUntil, Numbers = numbers };
+                _status = _status with { Apps = apps, PairingOpenUntil = message.PairingOpenUntil };
                 break;
 
             // Of something there is, so that what is waiting to be carried out has an end.

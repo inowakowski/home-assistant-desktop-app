@@ -284,15 +284,7 @@ function sendStatus() {
         vendorId: fabric.rootVendorId,
         label: fabric.label ?? "",
     }));
-    // The number of each device's endpoint: apps that do not show the names it is given, such as Smart Life, show this.
-    const numbers = Object.fromEntries([...devices].map(([id, { endpoint }]) => [id, endpoint.maybeNumber ?? null]));
-    send({
-        type: "status",
-        pairingOpenUntil: isPairingOpen() ? pairingEndsAt ?? null : null,
-        fabrics,
-        devices: devices.size,
-        numbers,
-    });
+    send({ type: "status", pairingOpenUntil: isPairingOpen() ? pairingEndsAt ?? null : null, fabrics, devices: devices.size });
 }
 
 async function stop() {

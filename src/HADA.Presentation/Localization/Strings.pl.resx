@@ -694,6 +694,6 @@ Potrzebne jest środowisko Microsoft Edge WebView2 Runtime, które Windows 11 za
 <data name="Validation_MatterPort" xml:space="preserve"><value>Port Matter musi być liczbą od 1024 do 65535.</value></data>
 <data name="Reach_Matter" xml:space="preserve"><value>nie ma odpowiednika dla: {0}, więc nie pokaże ich żadna aplikacja. Co pokazuje która aplikacja, jest w Połączenia → Matter.</value></data>
 <data name="Issue_matter_public_network" xml:space="preserve"><value>Windows ma tę sieć oznaczoną jako publiczną i jego zapora nie wpuszcza aplikacji. Jeśli to Twoja sieć domowa, oznacz ją jako prywatną: Ustawienia → Sieć i internet → Wi-Fi albo Ethernet → ta sieć → Sieć prywatna.</value></data>
-<data name="Matter_KindNumber" xml:space="preserve"><value>{0} · nr {1}</value></data>
-<data name="Matter_NumbersHint" xml:space="preserve"><value>Aplikacje, które nie pokazują nazw nadanych przez HADA, na przykład Smart Life, nazywają każde urządzenie po swojemu, z numerem. Numery są w tabeli poniżej, przy każdej encji.</value></data>
+<data name="Matter_Before4" xml:space="preserve"><value>Smart Life i inne aplikacje Tuya się nie nadają: nie obsługują mostów Matter, a HADA jest takim mostem.</value></data>
+<data name="Matter_TuyaWarning" xml:space="preserve"><value>Aplikacje Tuya, na przykład Smart Life, nie obsługują mostów Matter: pokazują urządzenia pod własnymi nazwami, ale nie dociera do nich stan urządzeń, a to, co tam przełączysz, nie dociera do tego komputera. Usuń go tutaj albo tam i użyj innej aplikacji.</value></data>
 </root>

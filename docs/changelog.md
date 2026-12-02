@@ -2,6 +2,10 @@
 
 Installers are on the [releases page](https://github.com/inowakowski/home-assistant-desktop-app/releases). Versions before 1.0 were previews. The page keeps the newest versions only; an older one can still be built from its tag. **Versions before 1.15.1 have security flaws that 1.15.1 fixes**: update to it or a later one.
 
+## Unreleased
+
+- **Matter: a warning that Smart Life does not work.** Smart Life and the other Tuya apps do not support Matter bridges: they add the computer, but name its devices after products of their own, and neither show their state nor pass on what is switched there. The Matter page now says so before an app is added, and marks Smart Life in the list of apps the computer is in. The number of each device, which 1.15.3 showed for Smart Life, is gone again: Smart Life does not name the devices by it. See [Smart Life and other Tuya apps](home-assistant/matter.md#smart-life-and-other-tuya-apps).
+
 ## 1.15.3 (preview)
 
 For Smart Life and other Tuya apps, which do not show the names of the devices. A preview, as 1.15.2 is.
