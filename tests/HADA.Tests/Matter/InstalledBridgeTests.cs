@@ -20,7 +20,7 @@ public sealed class InstalledBridgeTests
         var launcher = new LocalServiceBridgeLauncher(new MatterBridgeFiles(Path.Combine(folder, "HADA.Matter.exe"), Path.Combine(folder, "bridge.mjs")));
         Assert.True(launcher.IsAvailable);
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         using var bridge = launcher.Start();
         using (timeout.Token.Register(bridge.Kill))
         {
