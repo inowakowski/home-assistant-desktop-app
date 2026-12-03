@@ -2,7 +2,9 @@
 
 Installers are on the [releases page](https://github.com/inowakowski/home-assistant-desktop-app/releases). Versions before 1.0 were previews. The page keeps the newest versions only; an older one can still be built from its tag. **Versions before 1.15.1 have security flaws that 1.15.1 fixes**: update to it or a later one.
 
-## Unreleased
+## 1.15.5 (preview)
+
+Two fixes for Matter: the app added after the only one was removed can switch things again, and apps go on seeing what changes after HADA starts again. A preview, as 1.15.2 to 1.15.4 are.
 
 - Fixed: **Matter: after the only app was removed, the next one could switch nothing.** When the computer leaves the last app it is in, by **Remove app** on the Matter page or from the app itself, Matter resets it as it would a new device. HADA then no longer heard what an app added after that asked for, until the service started again, and the devices went back to the states and names they had when HADA started. They now stay as HADA says, and what the next app asks for arrives, without a restart.
 - Fixed: **Matter: after HADA started again, an app could stop seeing what changes for a while.** After an update, a restart of the service or saving the Matter settings, HADA reaches each app again to go on telling it what changes, and the Matter library it uses gave it 2 seconds for that. Finding an app on the network can take longer: the app then saw no change, although what was switched there still worked, until it asked again by itself, a minute or more later. HADA now gives it 10 seconds. While an app cannot be reached at all, the Matter connection comes up about 8 seconds later than before.
