@@ -18,6 +18,7 @@ const { IlluminanceMeasurementClient } = await import("@matter/main/behaviors/il
 const { LevelControlClient } = await import("@matter/main/behaviors/level-control");
 const { OccupancySensingClient } = await import("@matter/main/behaviors/occupancy-sensing");
 const { OnOffClient } = await import("@matter/main/behaviors/on-off");
+const { OperationalCredentialsClient } = await import("@matter/main/behaviors/operational-credentials");
 const { PressureMeasurementClient } = await import("@matter/main/behaviors/pressure-measurement");
 const { RelativeHumidityMeasurementClient } = await import("@matter/main/behaviors/relative-humidity-measurement");
 const { AdministratorCommissioningClient } = await import("@matter/main/behaviors/administrator-commissioning");
@@ -370,7 +371,17 @@ test("says so when the pairing is ended by something else", async () => {
     await bridge.take(message => message.type === "status" && !message.pairingOpenUntil, "the end to be told");
 });
 
-test("forgets an app, and can be paired with again", async () => {
+// When the last app leaves, matter.js resets the node to what it was made with, as a new device would be.
+test("forgets the last app, and works as before with the next one", async () => {
+    // What the computer says now, which is not what the devices were made with.
+    bridge.send({ type: "state", id: "audio_mute", state: { on: false } });
+    bridge.send({ type: "state", id: "room", state: { value: 18 } });
+    bridge.send({ type: "entity", entity: { ...entities.find(e => e.id === "damp"), name: "Damp" } });
+    await until(() => numberOf("audio_mute").stateOf(OnOffClient).onOff === false, "mute");
+    await until(() => numberOf("room").stateOf(TemperatureMeasurementClient).measuredValue === 1800, "temperature");
+    await until(() => numberOf("damp").stateOf(BridgedDeviceBasicInformationClient).nodeLabel === "Damp", "name");
+    const numbers = entities.map(({ id }) => numberOf(id).number);
+
     const { fabrics } = bridge.messages.findLast(message => message.type === "status") ?? { fabrics: [{ index: 1 }] };
     bridge.send({ type: "removeFabric", index: fabrics[0]?.index ?? 1 });
     await bridge.take(message => message.type === "status" && message.fabrics.length === 0, "the app to be forgotten");
@@ -382,6 +393,46 @@ test("forgets an app, and can be paired with again", async () => {
     const status = await bridge.take(message => message.type === "status" && message.fabrics.length === 1, "the new app");
     assert.equal(status.devices, entities.length);
     await until(() => numberOf("audio_mute"), "the entities");
+    assert.deepEqual(entities.map(({ id }) => numberOf(id).number), numbers);
+    assert.equal(numberOf("audio_mute").stateOf(OnOffClient).onOff, false);
+    assert.equal(numberOf("room").stateOf(TemperatureMeasurementClient).measuredValue, 1800);
+    assert.equal(numberOf("damp").stateOf(BridgedDeviceBasicInformationClient).nodeLabel, "Damp");
+
+    clearCommands();
+    await numberOf("audio_mute").commandsOf(OnOffClient).on();
+    assert.equal((await command("audio_mute", "on")).on, true);
+    await numberOf("screen_brightness").commandsOf(LevelControlClient).moveToLevelWithOnOff(
+        { level: 254, transitionTime: 0, optionsMask: {}, optionsOverride: {} });
+    assert.equal((await command("screen_brightness", "level")).level, 1);
+    await numberOf("lock_screen").commandsOf(OnOffClient).on();
+    assert.equal((await command("lock_screen", "on")).on, true);
+    await until(() => numberOf("lock_screen").stateOf(OnOffClient).onOff === false, "the button to go off");
+
+    // What the app does is told as well.
+    await peer.commandsOf(OperationalCredentialsClient).updateFabricLabel({ label: "Next app" });
+    await bridge.take(message => message.type === "status" && message.fabrics[0]?.label === "Next app", "the app's new name");
+});
+
+test("still is in the next app after a restart", { timeout: 240_000 }, async () => {
+    const numbers = entities.map(({ id }) => numberOf(id).number);
+    assert.equal(await bridge.stop(), 0);
+    const { storage } = bridge;
+    bridge = new Bridge();
+    bridge.send({ ...settings, storage });
+    await bridge.take(message => message.type === "ready", "the bridge to start again");
+    const status = await bridge.take(message => message.type === "status", "the status");
+    assert.deepEqual(status.fabrics.map(fabric => fabric.label), ["Next app"]);
+
+    bridge.send({ type: "state", id: "audio_mute", state: { on: false } });
+
+    // matter.js gives itself 2 seconds to take up the controller's subscription again after a restart, which with this
+    // many devices is often not enough; the controller then subscribes again by itself, once its subscription has run
+    // out, after more than a minute and a half.
+    await until(() => numberOf("audio_mute").stateOf(OnOffClient).onOff === false, "the controller to be back", 150);
+    assert.deepEqual(entities.map(({ id }) => numberOf(id).number), numbers);
+    clearCommands();
+    await numberOf("audio_mute").commandsOf(OnOffClient).on();
+    assert.equal((await command("audio_mute", "on")).on, true);
 });
 
 test("says so when its port is taken", async () => {

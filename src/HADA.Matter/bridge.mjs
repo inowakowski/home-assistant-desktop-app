@@ -10,7 +10,7 @@ import "./platform.mjs";
 import { Environment, Logger, LogLevel, ServerNode, StorageService } from "@matter/main";
 import { FabricManager, DeviceCommissioner } from "@matter/main/protocol";
 import { createInterface } from "node:readline";
-import { AggregatorEndpoint, applyState, createEndpoint, isKnownKind, listenTo, press } from "./devices.mjs";
+import { AggregatorEndpoint, applyState, createEndpoint, isKnownKind, press, reportCommandsTo } from "./devices.mjs";
 import { HandedOutStorage } from "./storage.mjs";
 import { Endpoint } from "@matter/main";
 
@@ -29,8 +29,11 @@ let product;
 let pairingEndsAt;
 let pairingTimer;
 
-/** Entity id → { entity, endpoint }. */
+/** Entity id → { entity, endpoint }. The entity as the service last told of it, its state and name included. */
 const devices = new Map();
+
+/** Whether matter.js has reset the node to what it was made with, and it is not yet as the service says. */
+let wasReset = false;
 
 /** The time and level a line of matter.js' log starts with. The service's log has its own. */
 const LOG_PREFIX = /^[\d-]+ [\d:.]+ [A-Z]+ +/;
@@ -45,12 +48,16 @@ let queue = Promise.resolve();
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 input.on("line", line => {
     if (line.trim()) {
-        queue = queue.then(() => handle(line)).catch(error => send({ type: "log", severity: "error", text: problem(error) }));
+        enqueue(() => handle(line));
     }
 });
 input.on("close", () => {
     queue = queue.then(stop);
 });
+
+function enqueue(work) {
+    queue = queue.then(work).catch(error => send({ type: "log", severity: "error", text: problem(error) }));
+}
 
 async function handle(line) {
     const message = JSON.parse(line);
@@ -124,6 +131,7 @@ async function start(message) {
             },
         });
 
+        reportCommandsTo((id, values) => send({ type: "command", id, ...values }));
         aggregator = new Endpoint(AggregatorEndpoint, { id: "entities" });
         await node.add(aggregator);
         for (const entity of message.entities ?? []) {
@@ -137,6 +145,18 @@ async function start(message) {
             }
 
             sendStatus();
+        });
+
+        // When the last app leaves, matter.js resets the node to what it was made with, as a new device would be: the
+        // devices go back to the states and names they were made with, and their behaviours are made anew.
+        node.lifecycle.reset.on(() => {
+            wasReset = true;
+        });
+        node.lifecycle.online.on(() => {
+            if (wasReset) {
+                wasReset = false;
+                enqueue(restore);
+            }
         });
         await node.start();
     } catch (error) {
@@ -165,6 +185,13 @@ function failureCode(error) {
     return "failed";
 }
 
+/** Makes the devices, after matter.js reset the node, what the service says they are, for the next app to find so. */
+async function restore() {
+    for (const { entity, endpoint } of devices.values()) {
+        await applyState(endpoint, entity, entity);
+    }
+}
+
 async function setEntity(entity) {
     if (!isKnownKind(entity.kind)) {
         throw new Error(`The entity '${entity.id}' is of the unknown kind '${entity.kind}'.`);
@@ -187,7 +214,6 @@ async function setEntity(entity) {
 
     // A device that was there before starts as it was then, whatever it is made with: some of its state is remembered.
     await applyState(endpoint, entity, entity);
-    listenTo(endpoint, entity, values => send({ type: "command", id: entity.id, ...values }));
 }
 
 async function removeEntity(id) {
@@ -201,6 +227,11 @@ async function removeEntity(id) {
 async function setState({ id, state, reachable }) {
     const device = devices.get(id);
     if (device) {
+        device.entity = {
+            ...device.entity,
+            ...(state === undefined ? {} : { state }),
+            ...(reachable === undefined ? {} : { reachable }),
+        };
         await applyState(device.endpoint, device.entity, { state, reachable });
     }
 }
