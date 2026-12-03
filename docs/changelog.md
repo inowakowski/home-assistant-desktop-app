@@ -2,6 +2,10 @@
 
 Installers are on the [releases page](https://github.com/inowakowski/home-assistant-desktop-app/releases). Versions before 1.0 were previews. The page keeps the newest versions only; an older one can still be built from its tag. **Versions before 1.15.1 have security flaws that 1.15.1 fixes**: update to it or a later one.
 
+## Unreleased
+
+- Fixed: **Matter: after the only app was removed, the next one could switch nothing.** When the computer leaves the last app it is in, by **Remove app** on the Matter page or from the app itself, Matter resets it as it would a new device. HADA then no longer heard what an app added after that asked for, until the service started again, and the devices went back to the states and names they had when HADA started. They now stay as HADA says, and what the next app asks for arrives, without a restart.
+
 ## 1.15.4 (preview)
 
 Smart Life and other Tuya apps do not support Matter bridges: HADA now says so, and the device numbers of 1.15.3 are gone. A preview, as 1.15.2 and 1.15.3 are.

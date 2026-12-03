@@ -5,7 +5,7 @@ import { OccupancySensingServer } from "@matter/main/behaviors/occupancy-sensing
 import { OnOffServer } from "@matter/main/behaviors/on-off";
 import { SwitchServer } from "@matter/main/behaviors/switch";
 import { ContactSensorDevice } from "@matter/main/devices/contact-sensor";
-import { DimmablePlugInUnitDevice } from "@matter/main/devices/dimmable-plug-in-unit";
+import { DimmablePlugInUnitDevice, DimmablePlugInUnitRequirements } from "@matter/main/devices/dimmable-plug-in-unit";
 import { GenericSwitchDevice } from "@matter/main/devices/generic-switch";
 import { HumiditySensorDevice } from "@matter/main/devices/humidity-sensor";
 import { LightSensorDevice } from "@matter/main/devices/light-sensor";
@@ -30,52 +30,101 @@ const within = (value, lowest, highest) => Math.max(lowest, Math.min(highest, Ma
 // A controller's own change, as opposed to one made here to reflect what the computer reports.
 const isRemote = context => context?.fabric !== undefined;
 
+/** Whom what controllers ask for is told to: the entity's id, and `on` or `level`. */
+let report = () => {};
+
+export function reportCommandsTo(receiver) {
+    report = receiver;
+}
+
+// What controllers ask for is heard by behaviours of the devices' own, and not by listeners attached to their events
+// from outside. When the last app leaves, matter.js resets the node as a new device and makes every behaviour anew:
+// a listener from outside would hear nothing from then on, while these are made anew with the rest.
+
+/** On and off, told as they are switched. */
+const reportingSwitch = Base => class extends Base {
+    initialize() {
+        super.initialize();
+        this.reactTo(this.events.onOff$Changed, this.#switched);
+    }
+
+    #switched(on, _before, context) {
+        if (isRemote(context)) {
+            report(this.endpoint.id, { on });
+        }
+    }
+};
+
+/** Only ever on for a moment: switching it on is the press, and it goes off by itself. */
+const pressedSwitch = Base => class extends Base {
+    initialize() {
+        super.initialize();
+        this.reactTo(this.events.onOff$Changed, this.#switched);
+    }
+
+    #switched(on, _before, context) {
+        if (!on || !isRemote(context)) {
+            return;
+        }
+
+        report(this.endpoint.id, { on: true });
+        const { endpoint } = this;
+        setTimeout(() => endpoint.set({ onOff: { onOff: false } }).catch(() => {}), BUTTON_ON_MILLISECONDS);
+    }
+};
+
+/** A level, told as it is set. */
+const reportingLevel = Base => class extends Base {
+    initialize() {
+        super.initialize();
+        this.reactTo(this.events.currentLevel$Changed, this.#leveled);
+    }
+
+    #leveled(level, _before, context) {
+        if (level !== null && isRemote(context)) {
+            report(this.endpoint.id, { level: valueOf(level) });
+        }
+    }
+};
+
+// Made once, for every device of a kind to share.
+const OutletOnOffServer = reportingSwitch(OnOffServer.with("Lighting"));
+const ButtonOnOffServer = pressedSwitch(OnOffServer.with("Lighting"));
+const DimmerOnOffServer = reportingSwitch(DimmablePlugInUnitRequirements.OnOffServer);
+const DimmerLevelControlServer = reportingLevel(DimmablePlugInUnitRequirements.LevelControlServer);
+const SpeakerOnOffServer = reportingSwitch(OnOffServer);
+const SpeakerLevelControlServer = reportingLevel(LevelControlServer.with("OnOff"));
+
 /**
  * What each kind of device is in Matter. `type` is its device type with the clusters it needs, `state` turns the
- * values the service sends into cluster states, `listen` reports what controllers ask for.
+ * values the service sends into cluster states.
  */
 const KINDS = {
     outlet: {
-        type: () => OnOffPlugInUnitDevice.with(BridgedDeviceBasicInformationServer, OnOffServer.with("Lighting")),
+        type: () => OnOffPlugInUnitDevice.with(BridgedDeviceBasicInformationServer, OutletOnOffServer),
         state: ({ on }) => ({ onOff: { onOff: on === true } }),
-        listen: (endpoint, report) => onSwitched(endpoint, on => report({ on })),
     },
 
-    // Only ever on for a moment: switching it on is the press, and it goes off by itself.
     button: {
-        type: () => OnOffPlugInUnitDevice.with(BridgedDeviceBasicInformationServer, OnOffServer.with("Lighting")),
+        type: () => OnOffPlugInUnitDevice.with(BridgedDeviceBasicInformationServer, ButtonOnOffServer),
         state: () => ({ onOff: { onOff: false } }),
-        listen: (endpoint, report) => {
-            onSwitched(endpoint, on => {
-                if (!on) {
-                    return;
-                }
-
-                report({ on: true });
-                setTimeout(
-                    () => endpoint.set({ onOff: { onOff: false } }).catch(() => {}),
-                    BUTTON_ON_MILLISECONDS,
-                );
-            });
-        },
     },
 
     dimmer: {
-        type: () => DimmablePlugInUnitDevice.with(BridgedDeviceBasicInformationServer),
+        type: () => DimmablePlugInUnitDevice.with(
+            BridgedDeviceBasicInformationServer, DimmerOnOffServer, DimmerLevelControlServer),
         state: ({ on, level }) => ({
             onOff: { onOff: on ?? (level ?? 0) > 0 },
             levelControl: { currentLevel: levelOf(level ?? 0, 1), minLevel: 1, maxLevel: MAX_LEVEL },
         }),
-        listen: listenToLevel,
     },
 
     speaker: {
-        type: () => SpeakerDevice.with(BridgedDeviceBasicInformationServer, OnOffServer, LevelControlServer.with("OnOff")),
+        type: () => SpeakerDevice.with(BridgedDeviceBasicInformationServer, SpeakerOnOffServer, SpeakerLevelControlServer),
         state: ({ on, level }) => ({
             onOff: { onOff: on ?? true },
             levelControl: { currentLevel: levelOf(level ?? 0, 0), minLevel: 0, maxLevel: MAX_LEVEL },
         }),
-        listen: listenToLevel,
     },
 
     contact: {
@@ -151,11 +200,6 @@ export function createEndpoint(entity, product) {
     return endpoint;
 }
 
-/** Starts reporting what controllers ask of an endpoint that is on the aggregator. */
-export function listenTo(endpoint, entity, report) {
-    KINDS[entity.kind].listen?.(endpoint, report);
-}
-
 /** Brings an endpoint in line with what the service says of its entity. */
 export async function applyState(endpoint, entity, { state, reachable, name }) {
     const changes = state === undefined ? {} : KINDS[entity.kind].state(state);
@@ -180,21 +224,4 @@ export async function press(endpoint) {
     await endpoint.set({ switch: { currentPosition: 1 } });
     await new Promise(resolve => setTimeout(resolve, 150));
     await endpoint.set({ switch: { currentPosition: 0 } });
-}
-
-function onSwitched(endpoint, report) {
-    endpoint.events.onOff.onOff$Changed.on((on, _before, context) => {
-        if (isRemote(context)) {
-            report(on);
-        }
-    });
-}
-
-function listenToLevel(endpoint, report) {
-    onSwitched(endpoint, on => report({ on }));
-    endpoint.events.levelControl.currentLevel$Changed.on((level, _before, context) => {
-        if (level !== null && isRemote(context)) {
-            report({ level: valueOf(level) });
-        }
-    });
 }
