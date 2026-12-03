@@ -413,7 +413,7 @@ test("forgets the last app, and works as before with the next one", async () => 
     await bridge.take(message => message.type === "status" && message.fabrics[0]?.label === "Next app", "the app's new name");
 });
 
-test("still is in the next app after a restart", { timeout: 240_000 }, async () => {
+test("still is in the next app after a restart, which goes on seeing what changes", async () => {
     const numbers = entities.map(({ id }) => numberOf(id).number);
     assert.equal(await bridge.stop(), 0);
     const { storage } = bridge;
@@ -425,10 +425,10 @@ test("still is in the next app after a restart", { timeout: 240_000 }, async () 
 
     bridge.send({ type: "state", id: "audio_mute", state: { on: false } });
 
-    // matter.js gives itself 2 seconds to take up the controller's subscription again after a restart, which with this
-    // many devices is often not enough; the controller then subscribes again by itself, once its subscription has run
-    // out, after more than a minute and a half.
-    await until(() => numberOf("audio_mute").stateOf(OnOffClient).onOff === false, "the controller to be back", 150);
+    // The bridge takes up the controller's subscription again by itself. With the 2 seconds matter.js gives itself for
+    // that (see build.mjs), it missed it here every time, and the change came only after the controller subscribed
+    // again on its own, more than a minute and a half later.
+    await until(() => numberOf("audio_mute").stateOf(OnOffClient).onOff === false, "the controller to be back", 20);
     assert.deepEqual(entities.map(({ id }) => numberOf(id).number), numbers);
     clearCommands();
     await numberOf("audio_mute").commandsOf(OnOffClient).on();
