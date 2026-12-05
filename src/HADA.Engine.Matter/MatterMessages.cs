@@ -45,8 +45,8 @@ internal sealed record StartMessage(
 
 internal sealed record BridgeEntity(string Id, string Kind, string Name, string UniqueId, BridgeState? State, bool Reachable);
 
-/// <summary>The values that mean something for the kind of device: on or off, a level from 0 to 1, or a measured value.</summary>
-internal sealed record BridgeState(bool? On = null, double? Level = null, double? Value = null);
+/// <summary>The values that mean something for the kind of device: on or off, a level from 0 to 1, a measured value, or whether a battery is charging.</summary>
+internal sealed record BridgeState(bool? On = null, double? Level = null, double? Value = null, bool? Charging = null);
 
 internal sealed record EntityMessage(BridgeEntity Entity)
 {

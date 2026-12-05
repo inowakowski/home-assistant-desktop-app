@@ -2,6 +2,18 @@
 
 Installers are on the [releases page](https://github.com/inowakowski/home-assistant-desktop-app/releases). Versions before 1.0 were previews. The page keeps the newest versions only; an older one can still be built from its tag. **Versions before 1.15.1 have security flaws that 1.15.1 fixes**: update to it or a later one.
 
+## 1.15.7 (preview)
+
+Matter improvements and diagnostics: native light and battery device types, per-entity sharing controls, UTF-8 name safety, full Matter reset, reliability fixes, and session/warning logging for troubleshooting Google Home and other hubs. Built from branch `version-1.15.7` as a preview without merging to `main`.
+
+- **Matter: screen brightness as a Dimmable Light and battery level as a Power Source:** `screen_brightness` is now exposed as a Matter Dimmable Light (instead of a generic dimmer plug) and `battery_level` as a Battery Power Source with charge level and charging state (`battery_charging`), giving better controls and visibility in Google Home, Apple Home and other apps.
+- **Matter: choose entities individually and reset Matter cleanly:** the **Entity by entity** table on the Matter page now lets you exclude individual entities without turning off an entire category. The **Apps** card adds a two-step **Reset Matter** action that forgets all paired apps and generates fresh Matter credentials, plus a live countdown while pairing is open and copy feedback for the manual code.
+- **Matter: reliability & network fixes:**
+  - UTF-8 byte-aware 32-byte truncation for node and device names (fixing crashes with Polish and other multi-byte characters).
+  - Reliable rapid button presses with tracked timer cleanup, serialized pairing window timers, and distinct endpoint IDs when an entity changes Matter device kind.
+  - Detects IP changes on the active network interface (while ignoring Windows random temporary IPv6 privacy addresses), adds IPv6 fallback when resolving the default route, and cuts WMI network polling when healthy.
+  - **Diagnostics for hubs (e.g. Google Home):** surfaces `matter.js` warnings at `Warning` log level (instead of `Debug`), logs opened/closed Matter sessions and active subscription counts with vendor IDs in `service.log` and the **Logs** page, and sets `productLabel` on the bridge and bridged devices.
+
 ## 1.15.6 (preview)
 
 Global keyboard shortcuts to open HADA and the Home Assistant dashboard, an application picker for custom entities, removal of the legacy WPF settings window (while keeping the low-memory tray process), and a batch of security and stability fixes. A preview, as 1.15.2 to 1.15.5 are.

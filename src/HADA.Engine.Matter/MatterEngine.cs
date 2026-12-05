@@ -63,7 +63,10 @@ public sealed partial class MatterEngine : ICommunicationEngine
     private static readonly TimeSpan NetworkDelay = TimeSpan.FromSeconds(5);
 
     /// <summary>How often to look whether the firewall still keeps the network out; nothing tells when that changes.</summary>
-    private static readonly TimeSpan NetworkCheckInterval = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan NetworkIssueCheckInterval = TimeSpan.FromSeconds(15);
+
+    /// <summary>How many ticks between fallback network checks while healthy (8 × 15s = 2 minutes).</summary>
+    private const int HealthyNetworkCheckTicks = 8;
 
     private readonly IEventBus _bus;
     private readonly IEntityRegistry _registry;
@@ -82,11 +85,13 @@ public sealed partial class MatterEngine : ICommunicationEngine
     private readonly Dictionary<string, SharedDevice> _devices = new(StringComparer.Ordinal);
     private MatterState _state = new();
     private IMatterBridge? _bridge;
+    private bool _ignoreStorage;
 
     private CancellationTokenSource? _stopping;
     private CancellationTokenSource? _restart;
     private Task _running = Task.CompletedTask;
     private string? _network;
+    private string? _networkKey;
     private volatile MatterEngineStatus _status = new([]);
     private volatile EngineConnectionState _connection;
     private volatile string? _issue;
@@ -137,9 +142,18 @@ public sealed partial class MatterEngine : ICommunicationEngine
         ArgumentNullException.ThrowIfNull(entity);
 
         // The entity's name is what tells the devices apart, so the computer's is the one that is cut.
-        var name = Shorten(entity, MatterOptions.MaxNameLength);
-        var room = MatterOptions.MaxNameLength - name.Length - 1;
-        return room >= 3 ? $"{Shorten(computer, room)} {name}" : name;
+        var name = MatterDevices.ShortenName(entity, MatterDevices.MaxNameBytes);
+        var room = MatterDevices.MaxNameBytes - Encoding.UTF8.GetByteCount(name) - 1;
+        if (room >= 3)
+        {
+            var prefix = MatterDevices.ShortenName(computer, room);
+            if (prefix.Length > 0)
+            {
+                return $"{prefix} {name}";
+            }
+        }
+
+        return name;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -216,6 +230,55 @@ public sealed partial class MatterEngine : ICommunicationEngine
         return await TellAsync(new RemoveFabricMessage(index), cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Takes the computer out of every app, forgets stored Matter state, and restarts with fresh pairing codes.</summary>
+    public async Task<bool> ResetAsync(CancellationToken cancellationToken)
+    {
+        if (_stopping is null)
+        {
+            return false;
+        }
+
+        CancellationTokenSource? restart;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_stopping is null)
+            {
+                return false;
+            }
+
+            LogResetting(_logger);
+
+            // Prevent the dying bridge's final storage flush from re-saving old fabric keys.
+            _ignoreStorage = true;
+            await SendAsync(new SimpleMessage("reset")).ConfigureAwait(false);
+            _bridge = null;
+            _store.Save(null);
+            _state = new();
+            _devices.Clear();
+            _status = new MatterEngineStatus([]);
+            restart = _restart;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        if (restart is not null)
+        {
+            try
+            {
+                await restart.CancelAsync().ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException)
+            {
+                // The bridge is already restarting.
+            }
+        }
+
+        return true;
+    }
+
     private async Task<bool> TellAsync<T>(T message, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -245,10 +308,10 @@ public sealed partial class MatterEngine : ICommunicationEngine
             }
             catch (OperationCanceledException) when (restart.IsCancellationRequested)
             {
-                // Stopped, or to be started anew on another network.
+                // Stopped, or to be started anew on another network or after a reset.
                 changedNetwork = true;
             }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
+            catch (Exception ex) when (!stopping.IsCancellationRequested)
             {
                 _issue = IssueFailed;
                 LogBridgeFailed(_logger, ex.Message);
@@ -288,6 +351,7 @@ public sealed partial class MatterEngine : ICommunicationEngine
         _status = new MatterEngineStatus([]);
         var network = _chooseNetwork(_options.NetworkInterface);
         _network = network?.Name;
+        _networkKey = NetworkKeyOf(network);
         if (network is null)
         {
             // Nothing to be announced on. A change of the network starts this again.
@@ -367,6 +431,7 @@ public sealed partial class MatterEngine : ICommunicationEngine
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _ignoreStorage = false;
             if (_store.Load() is { } stored && MatterState.IsAllowed(stored.Passcode))
             {
                 _state = stored;
@@ -431,14 +496,17 @@ public sealed partial class MatterEngine : ICommunicationEngine
     /// Whether a device whose entity is not there would be shared if it were. Told by its kind alone, where the entity
     /// itself would say more; it is put right once the entity is there.
     /// </summary>
-    private bool IsStillWanted(string id, MatterKind kind) => kind switch
-    {
-        MatterKind.None => false,
-        MatterKind.Outlet or MatterKind.Dimmer or MatterKind.Speaker => _sharing.Controls,
-        MatterKind.Button => MatterDevices.IsPowerButton(id) ? _sharing.PowerButtons : _sharing.Buttons,
-        MatterKind.Press => _sharing.QuickActions,
-        _ => _sharing.Sensors,
-    };
+    private bool IsStillWanted(string id, MatterKind kind) =>
+        !_sharing.IsExcluded(id)
+        && kind switch
+        {
+            MatterKind.None => false,
+            MatterKind.Outlet or MatterKind.Light or MatterKind.Dimmer or MatterKind.Speaker => _sharing.Controls,
+            MatterKind.Button => MatterDevices.IsPowerButton(id) ? _sharing.PowerButtons : _sharing.Buttons,
+            MatterKind.Press => _sharing.QuickActions,
+            MatterKind.Battery => _sharing.Sensors,
+            _ => _sharing.Sensors,
+        };
 
     private void RememberDevices()
     {
@@ -500,8 +568,11 @@ public sealed partial class MatterEngine : ICommunicationEngine
                 await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
                 try
                 {
-                    _state = _state with { Storage = data };
-                    _store.Save(_state);
+                    if (!_ignoreStorage)
+                    {
+                        _state = _state with { Storage = data };
+                        _store.Save(_state);
+                    }
                 }
                 finally
                 {
@@ -523,7 +594,13 @@ public sealed partial class MatterEngine : ICommunicationEngine
 
             case "log" when message.Text is { } text:
                 var shortened = Shorten(text, MaxLogLength);
-                LogBridgeLine(_logger, message.Severity == "error" ? LogLevel.Warning : LogLevel.Debug, shortened);
+                var level = message.Severity switch
+                {
+                    "error" or "warning" => LogLevel.Warning,
+                    "info" => LogLevel.Information,
+                    _ => LogLevel.Debug,
+                };
+                LogBridgeLine(_logger, level, shortened);
                 break;
         }
 
@@ -531,7 +608,7 @@ public sealed partial class MatterEngine : ICommunicationEngine
     }
 
     /// <summary>Hands everything of a subscription on, one after another, until the engine is stopped.</summary>
-    private static async Task FollowAsync<T>(IEventSubscription<T> subscription, Func<T, CancellationToken, Task> handle, CancellationToken stopping)
+    private async Task FollowAsync<T>(IEventSubscription<T> subscription, Func<T, CancellationToken, Task> handle, CancellationToken stopping)
     {
         await using (subscription.ConfigureAwait(false))
         {
@@ -539,7 +616,18 @@ public sealed partial class MatterEngine : ICommunicationEngine
             {
                 await foreach (var item in subscription.ReadAllAsync(stopping).ConfigureAwait(false))
                 {
-                    await handle(item, stopping).ConfigureAwait(false);
+                    try
+                    {
+                        await handle(item, stopping).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        LogEventFailed(_logger, ex, typeof(T).Name);
+                    }
                 }
             }
             catch (OperationCanceledException) when (stopping.IsCancellationRequested)
@@ -636,40 +724,83 @@ public sealed partial class MatterEngine : ICommunicationEngine
         device.Id,
         device.Kind.ToString().ToLowerInvariant(),
         device.Name,
-        UniqueIdOf(device.Id),
+        UniqueIdOf(device),
         StateOf(device),
         device.Entity is not null && _registry.IsAvailable(device.Id));
 
     /// <summary>What an app knows the device by, the same for as long as the computer's own id is.</summary>
-    private string UniqueIdOf(string id) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{_state.UniqueId}/{id}")).AsSpan(0, 16));
-
-    /// <summary>Cuts a name to so many characters, not in the middle of one that is written with two.</summary>
-    private static string Shorten(string name, int length)
+    private string UniqueIdOf(SharedDevice device)
     {
-        if (name.Length <= length)
-        {
-            return name;
-        }
-
-        var end = char.IsHighSurrogate(name[length - 1]) ? length - 1 : length;
-        return name[..end].TrimEnd();
+        var suffix = (device.Id == BuiltInEntityIds.VolumeLevel && device.Kind == MatterKind.Dimmer)
+            || (device.Id == BuiltInEntityIds.ScreenBrightness && device.Kind == MatterKind.Light)
+            ? $"/{device.Kind.ToString().ToLowerInvariant()}"
+            : string.Empty;
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{_state.UniqueId}/{device.Id}{suffix}")).AsSpan(0, 16));
     }
+
+    /// <summary>Cuts a string to at most <paramref name="maxBytes"/> UTF-8 bytes without splitting a Unicode scalar value.</summary>
+    private static string Shorten(string name, int maxBytes) => MatterDevices.ShortenName(name, maxBytes);
+
+    private static string? NetworkKeyOf(LocalNetwork? network) =>
+        network is null ? null : $"{network.Name}|{network.Addresses}";
 
     private string? IssueOf(LocalNetwork network) =>
         !network.HasIPv6 ? IssueNoIPv6 : _isClosed?.Invoke(network) == true ? IssuePublicNetwork : null;
 
+    /// <summary>Checks whether the chosen network interface or its IP addresses changed, restarting the bridge if so.</summary>
+    public async Task CheckNetworkAsync()
+    {
+        if (_stopping is null)
+        {
+            return;
+        }
+
+        var network = _chooseNetwork(_options.NetworkInterface);
+        if (NetworkKeyOf(network) != _networkKey)
+        {
+            if (_restart is { } restart)
+            {
+                LogNetworkChanged(_logger);
+                try
+                {
+                    await restart.CancelAsync().ConfigureAwait(false);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The bridge is already restarting.
+                }
+            }
+
+            return;
+        }
+
+        // Only what is wrong with the network is looked at here; a bridge that failed says so itself.
+        if (network is not null && _connection == EngineConnectionState.Connected && network.Name == _network)
+        {
+            _issue = IssueOf(network);
+        }
+    }
+
     private async Task WatchNetworkAsync(CancellationToken stopping)
     {
-        using var timer = new PeriodicTimer(NetworkCheckInterval);
+        using var timer = new PeriodicTimer(NetworkIssueCheckInterval);
+        var ticksSinceCheck = 0;
         try
         {
             while (await timer.WaitForNextTickAsync(stopping).ConfigureAwait(false))
             {
-                // Only what is wrong with the network is looked at here; a bridge that failed says so itself.
-                if (_connection == EngineConnectionState.Connected && _chooseNetwork(_options.NetworkInterface) is { } network && network.Name == _network)
+                ticksSinceCheck++;
+                if (_issue is IssuePublicNetwork or IssueNoIPv6 || ticksSinceCheck >= HealthyNetworkCheckTicks)
                 {
-                    _issue = IssueOf(network);
+                    ticksSinceCheck = 0;
+                    try
+                    {
+                        await CheckNetworkAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (!stopping.IsCancellationRequested)
+                    {
+                        LogEventFailed(_logger, ex, "NetworkCheck");
+                    }
                 }
             }
         }
@@ -693,15 +824,15 @@ public sealed partial class MatterEngine : ICommunicationEngine
                 try
                 {
                     await Task.Delay(NetworkDelay, stopping).ConfigureAwait(false);
-                    if (_chooseNetwork(_options.NetworkInterface)?.Name != _network && _restart is { } restart)
-                    {
-                        LogNetworkChanged(_logger);
-                        await restart.CancelAsync().ConfigureAwait(false);
-                    }
+                    await CheckNetworkAsync().ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
                 {
                     // The engine is stopping, or the bridge is being started again already.
+                }
+                catch (Exception ex) when (!stopping.IsCancellationRequested)
+                {
+                    LogEventFailed(_logger, ex, "NetworkChanged");
                 }
             },
             CancellationToken.None);
@@ -736,4 +867,10 @@ public sealed partial class MatterEngine : ICommunicationEngine
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The network changed; starting the Matter bridge on the one there is now.")]
     private static partial void LogNetworkChanged(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Resetting Matter: leaving every paired app, clearing stored state, and restarting with new pairing codes.")]
+    private static partial void LogResetting(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Handling a {EventType} event for Matter failed.")]
+    private static partial void LogEventFailed(ILogger logger, Exception exception, string eventType);
 }

@@ -126,6 +126,10 @@ public sealed class StoredSettingsConfigurationProvider(SettingsStore store) : C
             data[Prefix + nameof(MatterOptions.SharePowerButtons)] = Text(matter.Sharing.PowerButtons);
             data[Prefix + nameof(MatterOptions.ShareQuickActions)] = Text(matter.Sharing.QuickActions);
             data[Prefix + nameof(MatterOptions.Volume)] = matter.Sharing.Volume.ToString();
+            for (var i = 0; i < matter.Sharing.ExcludedEntities.Count; i++)
+            {
+                data[$"{Prefix}{nameof(MatterOptions.ExcludedEntities)}:{i}"] = matter.Sharing.ExcludedEntities[i];
+            }
         }
 
         return data;

@@ -108,7 +108,7 @@
                                     FontSize="20"
                                     FontWeight="SemiBold"
                                     Text="{Binding ManualCode}" />
-                                <Button Command="{Binding CopyCodeCommand}" Content="{l:Tr Matter_PairCopy}" />
+                                <Button Command="{Binding CopyCodeCommand}" Content="{Binding CopyCodeText}" />
                             </StackPanel>
                         </StackPanel>
                         <Button Command="{Binding ClosePairingCommand}" Content="{l:Tr Matter_PairStop}" />
@@ -156,6 +156,31 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <Border Classes="tableRow">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock
+                                Margin="0,0,16,0"
+                                VerticalAlignment="Center"
+                                Classes="caption secondary"
+                                Text="{l:Tr Matter_ResetHint}"
+                                TextWrapping="Wrap" />
+                            <Button
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Command="{Binding ResetCommand}"
+                                Content="{l:Tr Matter_Reset}"
+                                IsVisible="{Binding !IsConfirmingReset}" />
+                        </Grid>
+                        <StackPanel IsVisible="{Binding IsConfirmingReset}" Spacing="8">
+                            <TextBlock Classes="secondary" Text="{l:Tr Matter_ResetConfirm}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Command="{Binding ConfirmResetCommand}" Content="{l:Tr Matter_ResetYes}" />
+                                <Button Command="{Binding CancelResetCommand}" Content="{l:Tr Matter_Cancel}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </Border>
 
@@ -238,8 +263,15 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="p:MatterReachViewModel">
                                     <Border Padding="0,5" Classes="tableRow" Classes.disabled="{Binding !IsShared}">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <StackPanel>
+                                        <Grid ColumnDefinitions="32,*,Auto">
+                                            <CheckBox
+                                                MinWidth="0"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="{Binding Name}"
+                                                IsChecked="{Binding IsIncluded}"
+                                                IsEnabled="{Binding CanEdit}"
+                                                IsVisible="{Binding CanToggle}" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock
                                                     Classes="caption tertiary"
@@ -247,7 +279,7 @@
                                                     TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                             <ItemsControl
-                                                Grid.Column="1"
+                                                Grid.Column="2"
                                                 VerticalAlignment="Center"
                                                 ItemsSource="{Binding Marks}">
                                                 <ItemsControl.ItemsPanel>

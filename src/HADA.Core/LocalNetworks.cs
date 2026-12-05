@@ -6,7 +6,8 @@ namespace HADA.Core;
 
 /// <param name="Name">What the system calls it, e.g. <c>Wi-Fi</c> or <c>eth0</c>; the bridge knows it by the same name.</param>
 /// <param name="HasIPv6">Whether it has the IPv6 address every connection of Matter needs, one that works on the link it is on.</param>
-public sealed record LocalNetwork(string Name, string Description, bool IsWired, bool HasIPv6);
+/// <param name="Addresses">Sorted unicast IP addresses currently on the interface, so a change of address on the same interface can be noticed.</param>
+public sealed record LocalNetwork(string Name, string Description, bool IsWired, bool HasIPv6, string Addresses = "");
 
 /// <summary>
 /// The network interfaces that lead to the home's network, for what has to be announced there and nowhere else:
@@ -19,6 +20,9 @@ public static class LocalNetworks
 
     // And of those of virtual machines, one of which may lead to the home's network, as Hyper-V's does when it shares the real one.
     private static readonly string[] VirtualAdapters = ["Hyper-V", "VMware", "VirtualBox", "Virtual"];
+
+    private static readonly IPAddress ProbeIPv4 = IPAddress.Parse("192.0.2.1");
+    private static readonly IPAddress ProbeIPv6 = IPAddress.Parse("2001:db8::1");
 
     /// <summary>
     /// The interfaces that lead to a router: real ones before those of VPNs and virtual machines, and of the real
@@ -33,7 +37,7 @@ public static class LocalNetworks
             [
                 .. NetworkInterface.GetAllNetworkInterfaces()
                     .Where(LeadsToRouter)
-                    .Select(network => (Network: network, Addresses: network.GetIPProperties().UnicastAddresses.Select(one => one.Address).ToArray()))
+                    .Select(network => (Network: network, Addresses: StableAddresses(network)))
                     .OrderBy(one => IsTunnel(one.Network.Description))
                     .ThenBy(one => IsVirtual(one.Network.Description))
                     .ThenByDescending(one => route is not null && one.Addresses.Contains(route))
@@ -43,7 +47,8 @@ public static class LocalNetworks
                         one.Network.Name,
                         one.Network.Description,
                         IsWired(one.Network),
-                        one.Addresses.Any(address => address.IsIPv6LinkLocal))),
+                        one.Addresses.Any(address => address.IsIPv6LinkLocal),
+                        AddressFingerprint(one.Addresses))),
             ];
         }
         catch (Exception ex) when (ex is NetworkInformationException or SocketException or PlatformNotSupportedException)
@@ -81,13 +86,33 @@ public static class LocalNetworks
             or NetworkInterfaceType.Wireless80211
         && network.GetIPProperties().GatewayAddresses.Any(gateway => !gateway.Address.Equals(IPAddress.Any) && !gateway.Address.Equals(IPAddress.IPv6Any));
 
+    private static IPAddress[] StableAddresses(NetworkInterface network) =>
+    [
+        .. network.GetIPProperties().UnicastAddresses
+            .Where(info => !(OperatingSystem.IsWindows() && info.Address.AddressFamily == AddressFamily.InterNetworkV6 && info.SuffixOrigin == SuffixOrigin.Random))
+            .Select(info => info.Address),
+    ];
+
+    internal static string AddressFingerprint(IEnumerable<IPAddress> addresses) =>
+        string.Join(
+            ',',
+            addresses
+                .Where(address => address.AddressFamily is AddressFamily.InterNetwork or AddressFamily.InterNetworkV6 && !IPAddress.IsLoopback(address))
+                .Select(address => address.ToString())
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal));
+
     /// <summary>The address this computer would send from to the internet. Nothing is sent: a UDP socket only picks a route.</summary>
-    private static IPAddress? AddressOfDefaultRoute()
+    private static IPAddress? AddressOfDefaultRoute() =>
+        AddressOfDefaultRoute(AddressFamily.InterNetwork, ProbeIPv4)
+        ?? AddressOfDefaultRoute(AddressFamily.InterNetworkV6, ProbeIPv6);
+
+    private static IPAddress? AddressOfDefaultRoute(AddressFamily family, IPAddress destination)
     {
         try
         {
-            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            socket.Connect(new IPEndPoint(IPAddress.Parse("192.0.2.1"), 9));
+            using var socket = new Socket(family, SocketType.Dgram, ProtocolType.Udp);
+            socket.Connect(new IPEndPoint(destination, 9));
             return (socket.LocalEndPoint as IPEndPoint)?.Address;
         }
         catch (SocketException)
