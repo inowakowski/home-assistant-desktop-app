@@ -7,7 +7,8 @@ config.loadConfigFile = false;
 config.initializeStorage = false;
 config.trapProcessSignals = false;
 
-const { Crypto, Environment, Logger, LogLevel, MemoryStorageDriver, ServerNode, StorageService } = await import("@matter/main");
+const { Crypto, DnsCodec, Environment, Logger, LogLevel, MemoryStorageDriver, ServerNode, StorageService } = await import("@matter/main");
+const { resolveWindowsInterface } = await import("../windows-network.mjs");
 const { ControllerBehavior } = await import("@matter/main/node");
 const { PaseClient } = await import("@matter/main/protocol");
 const { BasicInformationClient } = await import("@matter/main/behaviors/basic-information");
@@ -253,6 +254,61 @@ test("shows each entity as the kind of device it is, in its state", () => {
     assert.equal(power.batReplaceability, PowerSource.BatReplaceability.NotReplaceable);
     assert.equal(power.batReplacementNeeded, false);
     assert.equal(numberOf("unknown_yet").stateOf(TemperatureMeasurementClient).measuredValue, null);
+});
+
+test("resolves Windows IPv6 scope IDs back to interface names", () => {
+    const sample = {
+        "Wi-Fi": [
+            { address: "fe80::1", family: "IPv6", scopeid: 25 },
+            { address: "192.168.1.10", family: "IPv4" },
+        ],
+        Ethernet: [
+            { address: "fe80::2", family: "IPv6", scopeid: 12 },
+        ],
+    };
+    assert.equal(resolveWindowsInterface("Wi-Fi", sample), "Wi-Fi");
+    assert.equal(resolveWindowsInterface("25", sample), "Wi-Fi");
+    assert.equal(resolveWindowsInterface("12", sample), "Ethernet");
+    assert.equal(resolveWindowsInterface("99", sample), "99");
+    assert.equal(resolveWindowsInterface(undefined, sample), undefined);
+});
+
+test("answers operational mDNS queries on the configured network interface", async () => {
+    // Past the 1-second RFC 6762 multicast rate limit so the bridge answers our query directly.
+    await wait(1200);
+    const addresses = networkInterfaces()[settings.networkInterface] ?? [];
+    const ipv4 = addresses.find(entry => entry.family === "IPv4")?.address;
+    assert.ok(ipv4, `IPv4 address on ${settings.networkInterface}`);
+
+    const socket = createSocket({ type: "udp4", reuseAddr: true });
+    let answered = false;
+    try {
+        socket.on("message", buffer => {
+            const parsed = DnsCodec.decode(new Uint8Array(buffer));
+            const records = [...(parsed?.answers ?? []), ...(parsed?.additionalRecords ?? [])];
+            if (records.some(record => record.recordType === 33 && record.value?.port === settings.port)) {
+                answered = true;
+            }
+        });
+        socket.bind(5353);
+        await once(socket, "listening");
+        socket.addMembership("224.0.0.251", ipv4);
+        socket.setMulticastInterface(ipv4);
+        socket.setMulticastLoopback(true);
+
+        const query = Buffer.from(DnsCodec.encode({
+            messageType: 0,
+            queries: [{ name: "_matter._tcp.local", recordType: 12, recordClass: 1 }],
+        }));
+        for (let attempt = 0; attempt < 5 && !answered; attempt++) {
+            socket.send(query, 5353, "224.0.0.251");
+            await wait(400);
+        }
+
+        assert.equal(answered, true, `expected an mDNS SRV answer for port ${settings.port}`);
+    } finally {
+        socket.close();
+    }
 });
 
 const command = (id, key) => bridge.take(message => message.type === "command" && message.id === id && key in message, `${key} of ${id}`);

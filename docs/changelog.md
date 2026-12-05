@@ -2,6 +2,12 @@
 
 Installers are on the [releases page](https://github.com/inowakowski/home-assistant-desktop-app/releases). Versions before 1.0 were previews. The page keeps the newest versions only; an older one can still be built from its tag. **Versions before 1.15.1 have security flaws that 1.15.1 fixes**: update to it or a later one.
 
+## 1.15.9 (preview)
+
+Fixes Matter mDNS discovery on Windows so Google Home, Apple Home and other hubs can resolve and reconnect to HADA after pairing. Built from branch `version-1.15.9` as a preview without merging to `main`.
+
+- **Fixed: Matter bridge silently dropped incoming mDNS queries on Windows.** In `@matter/nodejs` 0.18.1, incoming packets on Windows report the interface's numeric IPv6 scope ID (e.g. `"25"`) instead of its name (`"Wi-Fi"`), causing `MdnsServer` to get `undefined` from `getIpMac("25")` and ignore every mDNS query (`_matter._tcp.local`, `_matterc._udp.local`) after initial startup announcements. HADA now resolves Windows IPv6 scope IDs back to their interface names so the bridge answers operational and commissionable mDNS queries reliably on Windows.
+
 ## 1.15.8 (preview)
 
 Separate keyboard shortcuts for every configured Home Assistant dashboard. Built from branch `version-1.15.8` as a preview without merging to `main`.

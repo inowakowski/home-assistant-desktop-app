@@ -12,7 +12,10 @@ import { FabricManager, DeviceCommissioner } from "@matter/main/protocol";
 import { createInterface } from "node:readline";
 import { AggregatorEndpoint, applyState, cleanup, createEndpoint, isKnownKind, press, reportCommandsTo, shortenUtf8 } from "./devices.mjs";
 import { HandedOutStorage } from "./storage.mjs";
+import { patchWindowsNetwork } from "./windows-network.mjs";
 import { Endpoint } from "@matter/main";
+
+patchWindowsNetwork();
 
 /** The test vendor of the Matter specification: HADA is not a certified product. */
 const VENDOR_ID = 0xfff1;
