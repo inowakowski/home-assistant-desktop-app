@@ -61,13 +61,14 @@
   <data name="Preferences_PersonalDetail" xml:space="preserve"><value>Dotyczą tylko Twojego konta, działają od razu i nie wymagają uprawnień administratora.</value></data>
   <data name="Preferences_PersonalElevated" xml:space="preserve"><value>To okno administratora działa na innym koncie niż Twoje, więc zmiany wprowadzone tutaj dotyczyłyby tamtego konta. Zmień te ustawienia w oknie HADA otwartym z ikony w zasobniku.</value></data>
   <data name="Preferences_Shortcuts" xml:space="preserve"><value>Skróty klawiszowe</value></data>
-  <data name="Preferences_ShortcutsDetail" xml:space="preserve"><value>Globalne skróty otwierające okno HADA lub pulpit Home Assistant z dowolnej aplikacji. Pokazywane również przy pozycjach w menu ikony w zasobniku. Użyj Ctrl, Alt lub Win, np. Ctrl+Alt+H.</value></data>
-  <data name="Preferences_ShortcutsDetailLinux" xml:space="preserve"><value>Globalne skróty otwierające okno HADA lub pulpit Home Assistant w sesji X11, pokazywane również w menu ikony w zasobniku (Wayland nie pozwala aplikacjom nasłuchiwać globalnych skrótów). Użyj Ctrl, Alt lub Win, np. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutsDetail" xml:space="preserve"><value>Globalne skróty otwierające okno HADA lub wybrane pulpity Home Assistant z dowolnej aplikacji. Pokazywane również przy pozycjach w menu ikony w zasobniku. Użyj Ctrl, Alt lub Win, np. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutsDetailLinux" xml:space="preserve"><value>Globalne skróty otwierające okno HADA lub wybrane pulpity Home Assistant w sesji X11, pokazywane również w menu ikony w zasobniku (Wayland nie pozwala aplikacjom nasłuchiwać globalnych skrótów). Użyj Ctrl, Alt lub Win, np. Ctrl+Alt+H.</value></data>
   <data name="Preferences_ShortcutOpenWindow" xml:space="preserve"><value>Otwórz HADA</value></data>
   <data name="Preferences_ShortcutOpenDashboard" xml:space="preserve"><value>Otwórz pulpit Home Assistant</value></data>
+  <data name="Preferences_ShortcutOpenDashboardNamed" xml:space="preserve"><value>Otwórz pulpit: {0}</value></data>
   <data name="Preferences_ShortcutClear" xml:space="preserve"><value>Wyczyść skrót</value></data>
   <data name="Preferences_ShortcutInvalid" xml:space="preserve"><value>Podaj Ctrl, Alt lub Win oraz klawisz, np. Ctrl+Alt+H.</value></data>
-  <data name="Preferences_ShortcutDuplicate" xml:space="preserve"><value>Ten skrót jest już przypisany do drugiej akcji.</value></data>
+  <data name="Preferences_ShortcutDuplicate" xml:space="preserve"><value>Ten skrót jest już przypisany do innej akcji.</value></data>
   <data name="Preferences_Language" xml:space="preserve"><value>Język</value></data>
   <data name="Preferences_LanguageDetail" xml:space="preserve"><value>Tego okna i menu ikony w zasobniku.</value></data>
   <data name="Preferences_LanguageRestart" xml:space="preserve"><value>Okno pokaże nowy język po ponownym otwarciu, a menu ikony w zasobniku po ponownym uruchomieniu aplikacji Tray.</value></data>

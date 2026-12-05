@@ -102,14 +102,12 @@ internal sealed class TrayIcon : IDisposable
 
         // One dashboard needs no name; several are told apart by the Home Assistant each shows.
         var dashboards = UserPreferences.AllDashboards;
-        var dashboardHotkey = UserPreferences.OpenDashboardHotkey;
-        var defaultDashboardId = UserPreferences.SelectedDashboard?.Id;
         foreach (var dashboard in dashboards)
         {
             var label = dashboards.Count == 1 ? Loc.Get("Tray_Dashboard") : Loc.Format("Tray_DashboardNamed", dashboard.Name);
             _menu.Items.Add(new ToolStripMenuItem(label, image: null, (_, _) => _openDashboard(dashboard.Id))
             {
-                ShortcutKeyDisplayString = dashboardHotkey.Length > 0 && dashboard.Id == defaultDashboardId ? dashboardHotkey : null,
+                ShortcutKeyDisplayString = dashboard.Hotkey.Length > 0 ? dashboard.Hotkey : null,
             });
         }
 

@@ -6,6 +6,7 @@ Installers are on the [releases page](https://github.com/inowakowski/home-assist
 
 Matter improvements and diagnostics: native light and battery device types, per-entity sharing controls, UTF-8 name safety, full Matter reset, reliability fixes, and session/warning logging for troubleshooting Google Home and other hubs. Built from branch `version-1.15.7` as a preview without merging to `main`.
 
+- **Keyboard shortcuts for each Home Assistant dashboard:** when more than one dashboard is configured, **Settings → For you → Keyboard shortcuts** now offers a separate shortcut field for every dashboard, with duplicate validation across all shortcuts and each shortcut shown next to its entry in the tray menu.
 - **Matter: screen brightness as a Dimmable Light and battery level as a Power Source:** `screen_brightness` is now exposed as a Matter Dimmable Light (instead of a generic dimmer plug) and `battery_level` as a Battery Power Source with charge level and charging state (`battery_charging`), giving better controls and visibility in Google Home, Apple Home and other apps.
 - **Matter: choose entities individually and reset Matter cleanly:** the **Entity by entity** table on the Matter page now lets you exclude individual entities without turning off an entire category. The **Apps** card adds a two-step **Reset Matter** action that forgets all paired apps and generates fresh Matter credentials, plus a live countdown while pairing is open and copy feedback for the manual code.
 - **Matter: reliability & network fixes:**

@@ -315,14 +315,6 @@ public partial class App : Application
         Start(Environment.ProcessPath!, [DashboardArgument]);
     }
 
-    private void OpenSelectedDashboard()
-    {
-        if (UserPreferences.SelectedDashboard is { } dashboard)
-        {
-            OpenDashboard(dashboard.Id);
-        }
-    }
-
     private void RegisterHotkeys()
     {
         if (_hotkeys is null)
@@ -342,10 +334,15 @@ public partial class App : Application
             entries.Add((openHotkey, Loc.Get("Tray_Open"), () => OpenWindow(page: null)));
         }
 
-        var dashboardHotkey = UserPreferences.OpenDashboardHotkey;
-        if (dashboardHotkey.Length > 0)
+        var dashboards = UserPreferences.AllDashboards;
+        foreach (var dashboard in dashboards)
         {
-            entries.Add((dashboardHotkey, Loc.Get("Tray_Dashboard"), OpenSelectedDashboard));
+            if (dashboard.Hotkey.Length > 0)
+            {
+                var id = dashboard.Id;
+                var label = dashboards.Count == 1 ? Loc.Get("Tray_Dashboard") : Loc.Format("Tray_DashboardNamed", dashboard.Name);
+                entries.Add((dashboard.Hotkey, label, () => OpenDashboard(id)));
+            }
         }
 
         _hotkeys.Set(entries);

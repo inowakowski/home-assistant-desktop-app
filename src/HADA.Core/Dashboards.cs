@@ -26,7 +26,8 @@ public sealed record ServerDashboard(string Id, string Name, string Url)
 /// <summary>Something the dashboard window can show, and the tray icon's menu offers.</summary>
 /// <param name="Id">Tells the dashboards apart: <see cref="Dashboards.OwnId"/>, or a server's id after <c>ha:</c>.</param>
 /// <param name="Name">The server's name, or the host of the address when there is none.</param>
-public sealed record Dashboard(string Id, string Name, Uri Address);
+/// <param name="Hotkey">Optional global keyboard shortcut that opens this dashboard; empty for none.</param>
+public sealed record Dashboard(string Id, string Name, Uri Address, string Hotkey = "");
 
 /// <summary>
 /// Which dashboards there are: one for each Home Assistant connected to directly, unless the user switched it
@@ -113,7 +114,10 @@ public static class Dashboards
     /// The dashboards to offer, in the order of the servers, the user's own address last. An own address that
     /// one of the servers already shows is not offered twice.
     /// </summary>
-    public static IReadOnlyList<Dashboard> List(IReadOnlyList<ServerDashboard> servers, string? ownUrl)
+    public static IReadOnlyList<Dashboard> List(
+        IReadOnlyList<ServerDashboard> servers,
+        string? ownUrl,
+        IReadOnlyDictionary<string, string>? hotkeys = null)
     {
         ArgumentNullException.ThrowIfNull(servers);
 
@@ -122,13 +126,16 @@ public static class Dashboards
         {
             if (server.Show && TryGetAddress(server.OwnUrl.Length > 0 ? server.OwnUrl : server.Url, out var address))
             {
-                dashboards.Add(new Dashboard(ServerPrefix + server.Id, server.Name.Length > 0 ? server.Name : address.Host, address));
+                var id = ServerPrefix + server.Id;
+                var hotkey = hotkeys is not null && hotkeys.TryGetValue(id, out var value) ? value : string.Empty;
+                dashboards.Add(new Dashboard(id, server.Name.Length > 0 ? server.Name : address.Host, address, hotkey));
             }
         }
 
         if (TryGetAddress(ownUrl, out var own) && !dashboards.Exists(dashboard => dashboard.Address == own))
         {
-            dashboards.Add(new Dashboard(OwnId, own.Host, own));
+            var hotkey = hotkeys is not null && hotkeys.TryGetValue(OwnId, out var value) ? value : string.Empty;
+            dashboards.Add(new Dashboard(OwnId, own.Host, own, hotkey));
         }
 
         return dashboards;

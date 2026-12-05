@@ -66,6 +66,29 @@ public sealed class CustomSensorAppPickerTests
     }
 
     [Fact]
+    public void Dashboards_list_assigns_per_dashboard_hotkeys()
+    {
+        var servers = new[]
+        {
+            new ServerDashboard("home", "Home", "http://home.local:8123/"),
+            new ServerDashboard("office", "Office", "http://office.local:8123/"),
+        };
+        var hotkeys = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ha:home"] = "Ctrl+Alt+1",
+            ["ha:office"] = "Ctrl+Alt+2",
+            [Dashboards.OwnId] = "Ctrl+Alt+3",
+        };
+
+        var list = Dashboards.List(servers, "http://other.local:8123/", hotkeys);
+
+        Assert.Equal(3, list.Count);
+        Assert.Equal("Ctrl+Alt+1", list[0].Hotkey);
+        Assert.Equal("Ctrl+Alt+2", list[1].Hotkey);
+        Assert.Equal("Ctrl+Alt+3", list[2].Hotkey);
+    }
+
+    [Fact]
     public void Relative_notification_url_cannot_escape_base_host()
     {
         var baseUrl = new Uri("http://homeassistant.local:8123/");

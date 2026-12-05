@@ -241,13 +241,11 @@ internal sealed partial class Agent : IAsyncDisposable
             var actions = quickActions.Current;
             var dashboards = UserPreferences.AllDashboards;
             var openHotkey = UserPreferences.OpenWindowHotkey;
-            var dashboardHotkey = UserPreferences.OpenDashboardHotkey;
-            var defaultDashboard = UserPreferences.SelectedDashboard;
             var content = string.Join(
                 '\n',
                 actions.Select(action => $"{action.Id}\t{action.Name}\t{action.Hotkey}")
-                    .Concat(dashboards.Select(dashboard => $"{dashboard.Id}\t{dashboard.Name}\t{dashboard.Address}"))
-                    .Concat([$"open\t{openHotkey}", $"dashboard\t{dashboardHotkey}\t{defaultDashboard?.Id}"]));
+                    .Concat(dashboards.Select(dashboard => $"{dashboard.Id}\t{dashboard.Name}\t{dashboard.Address}\t{dashboard.Hotkey}"))
+                    .Concat([$"open\t{openHotkey}"]));
             if (content == shown)
             {
                 return;
@@ -263,10 +261,13 @@ internal sealed partial class Agent : IAsyncDisposable
                 shortcutEntries.Add((openHotkey, showWindow));
             }
 
-            if (dashboardHotkey.Length > 0 && defaultDashboard is not null)
+            foreach (var dashboard in dashboards)
             {
-                var address = defaultDashboard.Address.AbsoluteUri;
-                shortcutEntries.Add((dashboardHotkey, () => OpenInBrowser(address, logger)));
+                if (dashboard.Hotkey.Length > 0)
+                {
+                    var address = dashboard.Address.AbsoluteUri;
+                    shortcutEntries.Add((dashboard.Hotkey, () => OpenInBrowser(address, logger)));
+                }
             }
 
             // The shortcuts, where the system lets them be listened for; what cannot be had is said in the log.
@@ -309,10 +310,9 @@ internal sealed partial class Agent : IAsyncDisposable
             {
                 var item = new NativeMenuItem(dashboards.Count == 1 ? Loc.Get("Tray_Dashboard") : Loc.Format("Tray_DashboardNamed", dashboard.Name));
                 if (setShortcuts is not null
-                    && dashboardHotkey.Length > 0
-                    && dashboard.Id == defaultDashboard?.Id
-                    && !refused.Contains(dashboardHotkey)
-                    && GestureOf(dashboardHotkey) is { } dashboardGesture)
+                    && dashboard.Hotkey.Length > 0
+                    && !refused.Contains(dashboard.Hotkey)
+                    && GestureOf(dashboard.Hotkey) is { } dashboardGesture)
                 {
                     item.Gesture = dashboardGesture;
                 }

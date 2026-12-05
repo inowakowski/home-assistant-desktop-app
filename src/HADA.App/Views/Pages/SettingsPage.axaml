@@ -332,33 +332,46 @@
                                     </Button>
                                 </Grid>
 
-                                <Grid ColumnDefinitions="*,Auto,Auto">
-                                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{l:Tr Preferences_ShortcutOpenDashboard}" />
-                                        <TextBlock
-                                            Classes="caption"
-                                            Foreground="{DynamicResource HadaErrorIconBrush}"
-                                            IsVisible="{Binding HasOpenDashboardHotkeyError}"
-                                            Text="{Binding OpenDashboardHotkeyError}"
-                                            TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <TextBox
-                                        Grid.Column="1"
-                                        Width="200"
-                                        VerticalAlignment="Center"
-                                        PlaceholderText="Ctrl+Alt+D"
-                                        Text="{Binding OpenDashboardHotkey, UpdateSourceTrigger=LostFocus}" />
-                                    <Button
-                                        Grid.Column="2"
-                                        Margin="8,0,0,0"
-                                        VerticalAlignment="Center"
-                                        AutomationProperties.Name="{l:Tr Preferences_ShortcutClear}"
-                                        Command="{Binding ClearOpenDashboardHotkeyCommand}"
-                                        IsVisible="{Binding HasOpenDashboardHotkey}"
-                                        ToolTip.Tip="{l:Tr Preferences_ShortcutClear}">
-                                        <fi:FluentIcon FontSize="14" Icon="Dismiss" />
-                                    </Button>
-                                </Grid>
+                                <ItemsControl
+                                    IsVisible="{Binding HasDashboardShortcuts}"
+                                    ItemsSource="{Binding DashboardShortcuts}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Spacing="10" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DashboardShortcutViewModel">
+                                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                                <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock
+                                                        Classes="caption"
+                                                        Foreground="{DynamicResource HadaErrorIconBrush}"
+                                                        IsVisible="{Binding HasError}"
+                                                        Text="{Binding Error}"
+                                                        TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <TextBox
+                                                    Grid.Column="1"
+                                                    Width="200"
+                                                    VerticalAlignment="Center"
+                                                    PlaceholderText="Ctrl+Alt+D"
+                                                    Text="{Binding Hotkey, UpdateSourceTrigger=LostFocus}" />
+                                                <Button
+                                                    Grid.Column="2"
+                                                    Margin="8,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    AutomationProperties.Name="{l:Tr Preferences_ShortcutClear}"
+                                                    Command="{Binding ClearCommand}"
+                                                    IsVisible="{Binding HasHotkey}"
+                                                    ToolTip.Tip="{l:Tr Preferences_ShortcutClear}">
+                                                    <fi:FluentIcon FontSize="14" Icon="Dismiss" />
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                         </Border>
 

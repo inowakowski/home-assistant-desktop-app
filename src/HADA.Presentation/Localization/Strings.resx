@@ -61,13 +61,14 @@
   <data name="Preferences_PersonalDetail" xml:space="preserve"><value>These apply to your account only, take effect at once and need no administrator rights.</value></data>
   <data name="Preferences_PersonalElevated" xml:space="preserve"><value>This administrator window runs under an account other than yours, so changes made here would apply to that account. Change these settings in the HADA window opened from the tray icon.</value></data>
   <data name="Preferences_Shortcuts" xml:space="preserve"><value>Keyboard shortcuts</value></data>
-  <data name="Preferences_ShortcutsDetail" xml:space="preserve"><value>Global shortcuts that open HADA or the Home Assistant dashboard from any app. Also shown next to each entry in the tray icon's menu. Include Ctrl, Alt or Win, e.g. Ctrl+Alt+H.</value></data>
-  <data name="Preferences_ShortcutsDetailLinux" xml:space="preserve"><value>Global shortcuts that open HADA or the Home Assistant dashboard in an X11 session, also shown in the tray icon's menu (Wayland does not let apps listen for global shortcuts). Include Ctrl, Alt or Win, e.g. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutsDetail" xml:space="preserve"><value>Global shortcuts that open HADA or each Home Assistant dashboard from any app. Also shown next to each entry in the tray icon's menu. Include Ctrl, Alt or Win, e.g. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutsDetailLinux" xml:space="preserve"><value>Global shortcuts that open HADA or each Home Assistant dashboard in an X11 session, also shown in the tray icon's menu (Wayland does not let apps listen for global shortcuts). Include Ctrl, Alt or Win, e.g. Ctrl+Alt+H.</value></data>
   <data name="Preferences_ShortcutOpenWindow" xml:space="preserve"><value>Open HADA</value></data>
   <data name="Preferences_ShortcutOpenDashboard" xml:space="preserve"><value>Open Home Assistant dashboard</value></data>
+  <data name="Preferences_ShortcutOpenDashboardNamed" xml:space="preserve"><value>Open dashboard: {0}</value></data>
   <data name="Preferences_ShortcutClear" xml:space="preserve"><value>Clear shortcut</value></data>
   <data name="Preferences_ShortcutInvalid" xml:space="preserve"><value>Include Ctrl, Alt or Win and a key, e.g. Ctrl+Alt+H.</value></data>
-  <data name="Preferences_ShortcutDuplicate" xml:space="preserve"><value>This shortcut is already used by the other action.</value></data>
+  <data name="Preferences_ShortcutDuplicate" xml:space="preserve"><value>This shortcut is already used by another action.</value></data>
   <data name="Preferences_Language" xml:space="preserve"><value>Language</value></data>
   <data name="Preferences_LanguageDetail" xml:space="preserve"><value>Of this window and the tray icon's menu.</value></data>
   <data name="Preferences_LanguageRestart" xml:space="preserve"><value>The window shows the new language when it is opened again; the tray icon's menu after the tray app is restarted.</value></data>
