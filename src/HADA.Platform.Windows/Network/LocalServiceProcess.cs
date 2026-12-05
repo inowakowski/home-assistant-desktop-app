@@ -205,14 +205,17 @@ public sealed partial class LocalServiceProcess : IDisposable
         var handles = stackalloc nint[3] { input.DangerousGetHandle(), output.DangerousGetHandle(), errors.DangerousGetHandle() };
         fixed (byte* list = attributes)
         {
-            if (!InitializeProcThreadAttributeList(list, 1, 0, ref size)
-                || !UpdateProcThreadAttribute(list, 0, AttributeHandleList, handles, (nuint)(3 * sizeof(nint)), null, null))
+            if (!InitializeProcThreadAttributeList(list, 1, 0, ref size))
             {
                 throw new Win32Exception();
             }
 
             try
             {
+                if (!UpdateProcThreadAttribute(list, 0, AttributeHandleList, handles, (nuint)(3 * sizeof(nint)), null, null))
+                {
+                    throw new Win32Exception();
+                }
                 var startup = new StartupInfoEx
                 {
                     Info = new StartupInfo

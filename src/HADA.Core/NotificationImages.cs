@@ -17,21 +17,35 @@ public static class NotificationImages
     /// <param name="failed">Told why, for the log.</param>
     public static async Task<string?> TryDownloadAsync(string url, Action<string>? failed = null)
     {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return null;
+        }
+
+        string? path = null;
         try
         {
             var folder = Path.Combine(AppFolders.UserData, "notifications");
             Directory.CreateDirectory(folder);
             foreach (var old in Directory.EnumerateFiles(folder))
             {
-                if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddHours(-1))
+                try
                 {
-                    File.Delete(old);
+                    if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddHours(-1))
+                    {
+                        File.Delete(old);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Another process or toast may still hold an old picture open; leave it for later.
                 }
             }
 
-            using var response = await Http.GetAsync(new Uri(url), HttpCompletionOption.ResponseHeadersRead);
+            using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
-            var extension = response.Content.Headers.ContentType?.MediaType switch
+            var extension = response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() switch
             {
                 "image/png" => ".png",
                 "image/jpeg" => ".jpg",
@@ -44,7 +58,7 @@ public static class NotificationImages
                 return null;
             }
 
-            var path = Path.Combine(folder, Guid.NewGuid().ToString("N") + extension);
+            path = Path.Combine(folder, Guid.NewGuid().ToString("N") + extension);
             await using (var source = await response.Content.ReadAsStreamAsync())
             await using (var target = File.Create(path))
             {
@@ -58,7 +72,7 @@ public static class NotificationImages
                     if (total > MaxImageBytes)
                     {
                         target.Close();
-                        File.Delete(path);
+                        TryDelete(path);
                         return null;
                     }
 
@@ -68,10 +82,26 @@ public static class NotificationImages
 
             return path;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or UriFormatException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or UriFormatException or NotSupportedException)
         {
+            if (path is not null)
+            {
+                TryDelete(path);
+            }
+
             failed?.Invoke(ex.Message);
             return null;
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 }

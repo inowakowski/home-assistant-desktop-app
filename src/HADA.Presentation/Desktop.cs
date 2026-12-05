@@ -35,4 +35,13 @@ public interface IDesktop
 
     /// <summary>The names of the networks connected to right now; empty when the system does not tell.</summary>
     IReadOnlyList<string> ConnectedNetworks();
+
+    /// <summary>Installed desktop applications, sorted by name, for picking a program to launch or watch.</summary>
+    IReadOnlyList<InstalledApp> InstalledApps() => [];
+
+    /// <summary>Currently running applications with a window, sorted by name, for picking a process to watch.</summary>
+    IReadOnlyList<InstalledApp> RunningApps() => [];
+
+    /// <summary>Opens a native file picker to select an executable or shortcut; returns its path or <see langword="null"/> if cancelled.</summary>
+    Task<string?> BrowseProgramAsync() => Task.FromResult<string?>(null);
 }

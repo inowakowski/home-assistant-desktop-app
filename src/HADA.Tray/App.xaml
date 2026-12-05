@@ -1,6 +1,6 @@
 <!--
-    No resources here: the tray role never shows a window, so the control library and the styles are loaded in code,
-    by the window role only (App.StartWindow).
+    No resources here: the tray role never shows a window, keeping background memory usage minimal.
+    The settings window runs as its own process (HADA.App.exe), and the dashboard runs as a separate process.
 -->
 <Application
     x:Class="HADA.Tray.App"

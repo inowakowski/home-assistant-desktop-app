@@ -37,6 +37,9 @@ public sealed class BrokerLocator(
     /// <summary>Notes the address a connection was made to, to try it first next time.</summary>
     public void Remember(IPAddress address) => _lastGood = address;
 
+    /// <summary>Clears any remembered address, e.g. after the computer changes networks.</summary>
+    public void Forget() => _lastGood = null;
+
     /// <exception cref="BrokerNotFoundException">The name stands for no address, or none of them accepts a connection.</exception>
     public async Task<BrokerLocation> LocateAsync(string host, int port, CancellationToken cancellationToken)
     {

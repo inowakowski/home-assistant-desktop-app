@@ -36,7 +36,7 @@
   <data name="Update_Open" xml:space="preserve"><value>What is new</value></data>
   <data name="Update_Install" xml:space="preserve"><value>Download and install</value></data>
   <data name="Update_DetailElevated" xml:space="preserve"><value>To install it, use the HADA window opened from the tray icon, not this administrator window.</value></data>
-  <data name="Update_DetailPortable" xml:space="preserve"><value>This is a portable copy: download the portable ZIP of the new version, exit HADA, and replace the service, tray and app folders. Keep the data folder; it holds your settings.</value></data>
+  <data name="Update_DetailPortable" xml:space="preserve"><value>This is a portable copy: download the portable ZIP of the new version, exit HADA, and replace the service, tray, app and matter folders. Keep the data folder; it holds your settings.</value></data>
   <data name="Update_DetailLinux" xml:space="preserve"><value>HADA does not update itself on Linux. Download the new package from the release page and install it as you did this one: replace the AppImage file, or update the .deb or .rpm with your package manager. Your settings are kept.</value></data>
   <data name="Update_DetailMac" xml:space="preserve"><value>HADA does not update itself on macOS. Download the new disk image from the release page, open it and drag HADA over the old one in Applications. Your settings are kept.</value></data>
   <data name="Update_Downloading" xml:space="preserve"><value>Downloading… {0:0} %</value></data>
@@ -60,8 +60,14 @@
   <data name="Preferences_Personal" xml:space="preserve"><value>For you</value></data>
   <data name="Preferences_PersonalDetail" xml:space="preserve"><value>These apply to your account only, take effect at once and need no administrator rights.</value></data>
   <data name="Preferences_PersonalElevated" xml:space="preserve"><value>This administrator window runs under an account other than yours, so changes made here would apply to that account. Change these settings in the HADA window opened from the tray icon.</value></data>
-  <data name="Preferences_NewWindow" xml:space="preserve"><value>New window (preview)</value></data>
-  <data name="Preferences_NewWindowDetail" xml:space="preserve"><value>The tray icon opens this window. Turn it off to have it open the previous one. This window is still at hand as "HADA (new window, preview)" in the Start menu, or as "New window (preview).cmd" in a portable copy.</value></data>
+  <data name="Preferences_Shortcuts" xml:space="preserve"><value>Keyboard shortcuts</value></data>
+  <data name="Preferences_ShortcutsDetail" xml:space="preserve"><value>Global shortcuts that open HADA or the Home Assistant dashboard from any app. Also shown next to each entry in the tray icon's menu. Include Ctrl, Alt or Win, e.g. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutsDetailLinux" xml:space="preserve"><value>Global shortcuts that open HADA or the Home Assistant dashboard in an X11 session, also shown in the tray icon's menu (Wayland does not let apps listen for global shortcuts). Include Ctrl, Alt or Win, e.g. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutOpenWindow" xml:space="preserve"><value>Open HADA</value></data>
+  <data name="Preferences_ShortcutOpenDashboard" xml:space="preserve"><value>Open Home Assistant dashboard</value></data>
+  <data name="Preferences_ShortcutClear" xml:space="preserve"><value>Clear shortcut</value></data>
+  <data name="Preferences_ShortcutInvalid" xml:space="preserve"><value>Include Ctrl, Alt or Win and a key, e.g. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutDuplicate" xml:space="preserve"><value>This shortcut is already used by the other action.</value></data>
   <data name="Preferences_Language" xml:space="preserve"><value>Language</value></data>
   <data name="Preferences_LanguageDetail" xml:space="preserve"><value>Of this window and the tray icon's menu.</value></data>
   <data name="Preferences_LanguageRestart" xml:space="preserve"><value>The window shows the new language when it is opened again; the tray icon's menu after the tray app is restarted.</value></data>
@@ -218,6 +224,10 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes and Wind
   <data name="Custom_ValueLaunchButton" xml:space="preserve"><value>Program, document or address to open</value></data>
   <data name="Custom_ValueDevice" xml:space="preserve"><value>Device ID, or a part of it</value></data>
   <data name="Custom_DevicePicker" xml:space="preserve"><value>Or pick a connected USB device</value></data>
+  <data name="Custom_AppPicker" xml:space="preserve"><value>Or pick an installed app</value></data>
+  <data name="Custom_ProcessPicker" xml:space="preserve"><value>Or pick a running or installed app</value></data>
+  <data name="Custom_BrowseApp" xml:space="preserve"><value>Browse for a program…</value></data>
+  <data name="Custom_AppRunningTag" xml:space="preserve"><value>running</value></data>
   <data name="Custom_ValueText" xml:space="preserve"><value>Value</value></data>
   <data name="Custom_ValueProcess" xml:space="preserve"><value>Process name (without .exe)</value></data>
   <data name="Custom_ValuePowerShell" xml:space="preserve"><value>Command – its output becomes the value</value></data>

@@ -125,19 +125,10 @@
             </Files>
         </ComponentGroup>
 
-        <!-- The new window, drawn with Avalonia: a preview beside the tray's own window, with a shortcut of its own. -->
+        <!-- The HADA settings window, drawn with Avalonia; launched on demand by the tray app so background memory stays small. -->
         <ComponentGroup Id="AppFiles" Directory="AppFolder">
             <Component Id="AppExe">
-                <File Id="AppExeFile" Source="$(var.AppDir)\HADA.App.exe" KeyPath="yes">
-                    <Shortcut
-                        Id="AppStartMenuShortcut"
-                        Directory="ProgramMenuFolder"
-                        Name="HADA (new window, preview)"
-                        Description="The new HADA window, a preview"
-                        WorkingDirectory="AppFolder"
-                        Icon="HadaIcon.exe"
-                        Advertise="yes" />
-                </File>
+                <File Id="AppExeFile" Source="$(var.AppDir)\HADA.App.exe" KeyPath="yes" />
             </Component>
 
             <Files Include="$(var.AppDir)\**">

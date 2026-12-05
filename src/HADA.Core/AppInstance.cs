@@ -44,6 +44,9 @@ public static class AppInstance
     /// <summary>The <see cref="Hosting.AppSignal"/> that asks the tray app of this copy to exit, set by starting it again with <c>--exit</c>.</summary>
     public static string TrayExitSignalName => @"Local\HADA.Tray.Exit" + Suffix;
 
+    /// <summary>The <see cref="Hosting.AppSignal"/> set by the window when user preferences affecting the tray (such as shortcuts) change.</summary>
+    public static string TrayPreferencesChangedSignalName => @"Local\HADA.Tray.PreferencesChanged" + Suffix;
+
     /// <summary>
     /// What the window of this copy is known by, the old one and the new one alike: one window per user, and one
     /// for the administrator copy opened with "Unlock editing". Its <see cref="Hosting.AppSignal"/>s add

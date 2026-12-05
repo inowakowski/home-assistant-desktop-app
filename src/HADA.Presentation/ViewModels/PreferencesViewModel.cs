@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.Windows.Input;
 using HADA.Core;
+using HADA.Core.Input;
 using HADA.Ipc;
 using HADA.Presentation.Localization;
 using HADA.Presentation.Mvvm;
@@ -73,6 +75,12 @@ public sealed class DashboardServerViewModel(ServerDashboard dashboard, Action<S
 public sealed class PreferencesViewModel(IDesktop desktop, bool isElevated, bool isPortable = false) : ObservableObject
 {
     private readonly string _languageAtStart = UserPreferences.Language;
+    private string _openWindowHotkey = UserPreferences.OpenWindowHotkey;
+    private string _openDashboardHotkey = UserPreferences.OpenDashboardHotkey;
+    private string _openWindowHotkeyError = string.Empty;
+    private string _openDashboardHotkeyError = string.Empty;
+    private RelayCommand? _clearOpenWindowHotkeyCommand;
+    private RelayCommand? _clearOpenDashboardHotkeyCommand;
 
     public bool CanChange { get; } = !isElevated || desktop.RunsAsSessionUser;
 
@@ -126,12 +134,6 @@ public sealed class PreferencesViewModel(IDesktop desktop, bool isElevated, bool
     }
 
     /// <summary>
-    /// Whether to offer going back to the previous window: on Windows, where the tray icon opens one of the two,
-    /// while both come with HADA.
-    /// </summary>
-    public bool OffersWindowChoice { get; } = OperatingSystem.IsWindows();
-
-    /// <summary>
     /// Whether there are dashboards to set up: in a window of their own on Windows, in the browser elsewhere, opened
     /// from the tray icon's menu either way.
     /// </summary>
@@ -139,19 +141,10 @@ public sealed class PreferencesViewModel(IDesktop desktop, bool isElevated, bool
 
     public string DashboardDetail { get; } = Loc.Get(OperatingSystem.IsWindows() ? "Preferences_DashboardDetail" : "Preferences_DashboardDetailBrowser");
 
+    public string ShortcutsDetail { get; } = Loc.Get(OperatingSystem.IsLinux() ? "Preferences_ShortcutsDetailLinux" : "Preferences_ShortcutsDetail");
+
     /// <summary>Whether the browser for notifications can be chosen: from those Windows lists as installed.</summary>
     public bool OffersBrowserChoice { get; } = OperatingSystem.IsWindows();
-
-    /// <summary>Whether the tray icon opens the new window; off, it opens the previous one.</summary>
-    public bool UsesNewWindow
-    {
-        get => !UserPreferences.UsesPreviousWindow;
-        set
-        {
-            UserPreferences.UsesPreviousWindow = !value;
-            OnPropertyChanged();
-        }
-    }
 
     public string Language
     {
@@ -213,6 +206,90 @@ public sealed class PreferencesViewModel(IDesktop desktop, bool isElevated, bool
             UserPreferences.DashboardUrl = value ?? string.Empty;
             OnPropertyChanged();
         }
+    }
+
+    public ICommand ClearOpenWindowHotkeyCommand => _clearOpenWindowHotkeyCommand ??= new RelayCommand(() => OpenWindowHotkey = string.Empty);
+
+    public ICommand ClearOpenDashboardHotkeyCommand => _clearOpenDashboardHotkeyCommand ??= new RelayCommand(() => OpenDashboardHotkey = string.Empty);
+
+    public string OpenWindowHotkey
+    {
+        get => _openWindowHotkey;
+        set => ApplyShortcut(
+            value,
+            other: UserPreferences.OpenDashboardHotkey,
+            ref _openWindowHotkey,
+            ref _openWindowHotkeyError,
+            normalized => UserPreferences.OpenWindowHotkey = normalized,
+            nameof(OpenWindowHotkey),
+            nameof(OpenWindowHotkeyError),
+            nameof(HasOpenWindowHotkeyError),
+            nameof(HasOpenWindowHotkey));
+    }
+
+    public string OpenWindowHotkeyError => _openWindowHotkeyError;
+
+    public bool HasOpenWindowHotkeyError => _openWindowHotkeyError.Length > 0;
+
+    public bool HasOpenWindowHotkey => _openWindowHotkey.Length > 0;
+
+    public string OpenDashboardHotkey
+    {
+        get => _openDashboardHotkey;
+        set => ApplyShortcut(
+            value,
+            other: UserPreferences.OpenWindowHotkey,
+            ref _openDashboardHotkey,
+            ref _openDashboardHotkeyError,
+            normalized => UserPreferences.OpenDashboardHotkey = normalized,
+            nameof(OpenDashboardHotkey),
+            nameof(OpenDashboardHotkeyError),
+            nameof(HasOpenDashboardHotkeyError),
+            nameof(HasOpenDashboardHotkey));
+    }
+
+    public string OpenDashboardHotkeyError => _openDashboardHotkeyError;
+
+    public bool HasOpenDashboardHotkeyError => _openDashboardHotkeyError.Length > 0;
+
+    public bool HasOpenDashboardHotkey => _openDashboardHotkey.Length > 0;
+
+    private void ApplyShortcut(
+        string? value,
+        string other,
+        ref string field,
+        ref string errorField,
+        Action<string> save,
+        string propertyName,
+        string errorPropertyName,
+        string hasErrorPropertyName,
+        string hasValuePropertyName)
+    {
+        var text = value?.Trim() ?? string.Empty;
+        if (!KeyCombination.TryNormalizeGlobalShortcut(text, out var normalized))
+        {
+            field = text;
+            errorField = Loc.Get("Preferences_ShortcutInvalid");
+        }
+        else if (normalized.Length > 0 && string.Equals(normalized, other, StringComparison.OrdinalIgnoreCase))
+        {
+            field = text;
+            errorField = Loc.Get("Preferences_ShortcutDuplicate");
+        }
+        else
+        {
+            field = normalized;
+            errorField = string.Empty;
+            if (CanChange)
+            {
+                save(normalized);
+            }
+        }
+
+        OnPropertyChanged(propertyName);
+        OnPropertyChanged(errorPropertyName);
+        OnPropertyChanged(hasErrorPropertyName);
+        OnPropertyChanged(hasValuePropertyName);
     }
 
     public double? IdleSeconds

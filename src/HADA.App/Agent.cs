@@ -39,6 +39,7 @@ internal sealed partial class Agent : IAsyncDisposable
     private readonly ServiceProcess? _service;
     private readonly TrayIcon _icon;
     private readonly DispatcherTimer _iconState;
+    private readonly Action _unsubscribeQuickActions;
     private readonly IAsyncDisposable? _notifications;
     private readonly IDisposable? _shortcuts;
 
@@ -49,6 +50,7 @@ internal sealed partial class Agent : IAsyncDisposable
         ServiceProcess? service,
         TrayIcon icon,
         DispatcherTimer iconState,
+        Action unsubscribeQuickActions,
         IAsyncDisposable? notifications,
         IDisposable? shortcuts)
     {
@@ -58,6 +60,7 @@ internal sealed partial class Agent : IAsyncDisposable
         _service = service;
         _icon = icon;
         _iconState = iconState;
+        _unsubscribeQuickActions = unsubscribeQuickActions;
         _notifications = notifications;
         _shortcuts = shortcuts;
     }
@@ -98,18 +101,20 @@ internal sealed partial class Agent : IAsyncDisposable
 
         var ipc = host.Services.GetRequiredService<IpcClient>();
         var (shortcuts, setShortcuts) = CreateShortcuts();
-        var (icon, iconState) = CreateIcon(application, ipc, host.Services.GetRequiredService<QuickActions>(), setShortcuts, logger, showWindow, exit);
+        var (icon, iconState, unsubscribeQuickActions) = CreateIcon(
+            application, ipc, host.Services.GetRequiredService<QuickActions>(), setShortcuts, logger, showWindow, exit);
         var notifications = OperatingSystem.IsLinux() ? await ShowNotificationsAsync(host, logger) : null;
         if (OperatingSystem.IsMacOS())
         {
             ShowMacNotifications(host, logger);
         }
 
-        return new Agent(log, logger, host, service, icon, iconState, notifications, shortcuts);
+        return new Agent(log, logger, host, service, icon, iconState, unsubscribeQuickActions, notifications, shortcuts);
     }
 
     public async ValueTask DisposeAsync()
     {
+        _unsubscribeQuickActions();
         if (_notifications is not null)
         {
             await _notifications.DisposeAsync();
@@ -218,7 +223,7 @@ internal sealed partial class Agent : IAsyncDisposable
         return (null, null);
     }
 
-    private static (TrayIcon Icon, DispatcherTimer State) CreateIcon(
+    private static (TrayIcon Icon, DispatcherTimer State, Action Unsubscribe) CreateIcon(
         Application application,
         IpcClient ipc,
         QuickActions quickActions,
@@ -232,13 +237,17 @@ internal sealed partial class Agent : IAsyncDisposable
         void Update()
         {
             // Built again only when something in it changed: the service sends the quick actions, and the window
-            // keeps the dashboards.
+            // keeps the dashboards and personal shortcuts.
             var actions = quickActions.Current;
             var dashboards = UserPreferences.AllDashboards;
+            var openHotkey = UserPreferences.OpenWindowHotkey;
+            var dashboardHotkey = UserPreferences.OpenDashboardHotkey;
+            var defaultDashboard = UserPreferences.SelectedDashboard;
             var content = string.Join(
                 '\n',
                 actions.Select(action => $"{action.Id}\t{action.Name}\t{action.Hotkey}")
-                    .Concat(dashboards.Select(dashboard => $"{dashboard.Id}\t{dashboard.Name}\t{dashboard.Address}")));
+                    .Concat(dashboards.Select(dashboard => $"{dashboard.Id}\t{dashboard.Name}\t{dashboard.Address}"))
+                    .Concat([$"open\t{openHotkey}", $"dashboard\t{dashboardHotkey}\t{defaultDashboard?.Id}"]));
             if (content == shown)
             {
                 return;
@@ -246,9 +255,22 @@ internal sealed partial class Agent : IAsyncDisposable
 
             shown = content;
 
+            var shortcutEntries = new List<(string Shortcut, Action Pressed)>();
+            shortcutEntries.AddRange(actions.Where(action => action.Hotkey.Length > 0)
+                .Select(action => (action.Hotkey, (Action)(() => quickActions.Choose(action)))));
+            if (openHotkey.Length > 0)
+            {
+                shortcutEntries.Add((openHotkey, showWindow));
+            }
+
+            if (dashboardHotkey.Length > 0 && defaultDashboard is not null)
+            {
+                var address = defaultDashboard.Address.AbsoluteUri;
+                shortcutEntries.Add((dashboardHotkey, () => OpenInBrowser(address, logger)));
+            }
+
             // The shortcuts, where the system lets them be listened for; what cannot be had is said in the log.
-            var refused = setShortcuts?.Invoke(
-                actions.Where(action => action.Hotkey.Length > 0).Select(action => (action.Hotkey, (Action)(() => quickActions.Choose(action))))) ?? [];
+            var refused = setShortcuts?.Invoke(shortcutEntries) ?? [];
             foreach (var shortcut in refused)
             {
                 LogShortcutNotSet(logger, shortcut);
@@ -274,6 +296,11 @@ internal sealed partial class Agent : IAsyncDisposable
             }
 
             var open = new NativeMenuItem(Loc.Get("Tray_Open"));
+            if (setShortcuts is not null && openHotkey.Length > 0 && !refused.Contains(openHotkey) && GestureOf(openHotkey) is { } openGesture)
+            {
+                open.Gesture = openGesture;
+            }
+
             open.Click += (_, _) => showWindow();
             menu.Items.Add(open);
 
@@ -281,6 +308,15 @@ internal sealed partial class Agent : IAsyncDisposable
             foreach (var dashboard in dashboards)
             {
                 var item = new NativeMenuItem(dashboards.Count == 1 ? Loc.Get("Tray_Dashboard") : Loc.Format("Tray_DashboardNamed", dashboard.Name));
+                if (setShortcuts is not null
+                    && dashboardHotkey.Length > 0
+                    && dashboard.Id == defaultDashboard?.Id
+                    && !refused.Contains(dashboardHotkey)
+                    && GestureOf(dashboardHotkey) is { } dashboardGesture)
+                {
+                    item.Gesture = dashboardGesture;
+                }
+
                 item.Click += (_, _) => OpenInBrowser(dashboard.Address.AbsoluteUri, logger);
                 menu.Items.Add(item);
             }
@@ -292,7 +328,8 @@ internal sealed partial class Agent : IAsyncDisposable
         }
 
         Update();
-        quickActions.Changed += _ => Dispatcher.UIThread.Post(Update);
+        void OnQuickActionsChanged(IReadOnlyList<QuickActionInfo> _) => Dispatcher.UIThread.Post(Update);
+        quickActions.Changed += OnQuickActionsChanged;
 
         using var image = AssetLoader.Open(new Uri("avares://HADA.App/Assets/hada.ico"));
         var icon = new TrayIcon
@@ -311,7 +348,7 @@ internal sealed partial class Agent : IAsyncDisposable
             Update();
         });
         state.Start();
-        return (icon, state);
+        return (icon, state, () => quickActions.Changed -= OnQuickActionsChanged);
     }
 
     /// <summary>A shortcut as the menu shows it; Win is the Command key on a Mac and Super on Linux, which Avalonia calls Meta.</summary>

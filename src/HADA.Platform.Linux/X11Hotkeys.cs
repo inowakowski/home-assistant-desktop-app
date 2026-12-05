@@ -34,7 +34,7 @@ public sealed partial class X11Hotkeys : IDisposable
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(50);
 
     private readonly Lock _lock = new();
-    private readonly IntPtr _display;
+    private IntPtr _display;
     private readonly ulong _root;
     private readonly Dictionary<(uint KeyCode, uint Modifiers), Action> _actions = [];
     private readonly CancellationTokenSource _stopping = new();
@@ -60,6 +60,11 @@ public sealed partial class X11Hotkeys : IDisposable
         var refused = new List<string>();
         lock (_lock)
         {
+            if (_display == IntPtr.Zero)
+            {
+                return refused;
+            }
+
             Clear();
             foreach (var (shortcut, pressed) in shortcuts)
             {
@@ -81,12 +86,12 @@ public sealed partial class X11Hotkeys : IDisposable
 
             // Waited for, so that the shortcuts work as soon as this returns.
             _ = X11Session.XSync(_display, discard: false);
-        }
 
-        if (_listener is null && _actions.Count > 0)
-        {
-            _listener = new Thread(Listen) { IsBackground = true, Name = "HADA X11 shortcuts" };
-            _listener.Start();
+            if (_listener is null && _actions.Count > 0)
+            {
+                _listener = new Thread(Listen) { IsBackground = true, Name = "HADA X11 shortcuts" };
+                _listener.Start();
+            }
         }
 
         return refused;
@@ -94,15 +99,29 @@ public sealed partial class X11Hotkeys : IDisposable
 
     public void Dispose()
     {
-        _stopping.Cancel();
-        _listener?.Join(TimeSpan.FromSeconds(2));
-        lock (_lock)
+        if (!_stopping.IsCancellationRequested)
         {
-            Clear();
-            _ = X11Session.XCloseDisplay(_display);
+            _stopping.Cancel();
         }
 
-        _stopping.Dispose();
+        var stopped = _listener?.Join(TimeSpan.FromSeconds(2)) ?? true;
+        lock (_lock)
+        {
+            if (_display != IntPtr.Zero)
+            {
+                Clear();
+                if (stopped)
+                {
+                    _ = X11Session.XCloseDisplay(_display);
+                    _display = IntPtr.Zero;
+                }
+            }
+        }
+
+        if (stopped)
+        {
+            _stopping.Dispose();
+        }
     }
 
     /// <summary>X11's modifier mask for those of a combination; Win is Super.</summary>
@@ -138,6 +157,11 @@ public sealed partial class X11Hotkeys : IDisposable
                 var pressed = new List<Action>();
                 lock (_lock)
                 {
+                    if (_display == IntPtr.Zero)
+                    {
+                        break;
+                    }
+
                     while (XPending(_display) > 0)
                     {
                         _ = XNextEvent(_display, buffer);
@@ -150,7 +174,17 @@ public sealed partial class X11Hotkeys : IDisposable
                 }
 
                 // Outside the lock: what a shortcut does may set the shortcuts again.
-                pressed.ForEach(action => action());
+                foreach (var action in pressed)
+                {
+                    try
+                    {
+                        action();
+                    }
+                    catch
+                    {
+                        // A failing shortcut callback must not crash the hotkey listener thread.
+                    }
+                }
                 _stopping.Token.WaitHandle.WaitOne(PollInterval);
             }
         }

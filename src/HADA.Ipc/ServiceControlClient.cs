@@ -17,7 +17,7 @@ public sealed class ServiceControlClient(IpcOptions? options = null) : IAsyncDis
 
     private readonly IpcOptions _options = options ?? new IpcOptions();
     private readonly SemaphoreSlim _connectLock = new(1, 1);
-    private readonly ConcurrentDictionary<Guid, TaskCompletionSource<IpcResponse>> _pending = new();
+    private readonly ConcurrentDictionary<Guid, (Connection Connection, TaskCompletionSource<IpcResponse> Response)> _pending = new();
     private volatile Connection? _connection;
     private volatile bool _disposed;
 
@@ -72,7 +72,7 @@ public sealed class ServiceControlClient(IpcOptions? options = null) : IAsyncDis
 
         var connection = await GetConnectionAsync(cancellationToken).ConfigureAwait(false);
         var response = new TaskCompletionSource<IpcResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pending[request.RequestId] = response;
+        _pending[request.RequestId] = (connection, response);
         try
         {
             // Checked after registering, so a connection that dies right now also fails this request.
@@ -84,7 +84,7 @@ public sealed class ServiceControlClient(IpcOptions? options = null) : IAsyncDis
             await connection.Stream.WriteAsync(request, cancellationToken).ConfigureAwait(false);
             return await response.Task.WaitAsync(RequestTimeout, cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
         {
             await connection.DisposeAsync().ConfigureAwait(false);
             throw new ServiceUnavailableException(inner: ex);
@@ -114,6 +114,12 @@ public sealed class ServiceControlClient(IpcOptions? options = null) : IAsyncDis
                 return existing;
             }
 
+            if (_connection is { } stale)
+            {
+                _connection = null;
+                await stale.DisposeAsync().ConfigureAwait(false);
+            }
+
             var pipe = PipeAccess.Current.CreateClientPipe(_options.PipeName);
             try
             {
@@ -126,7 +132,7 @@ public sealed class ServiceControlClient(IpcOptions? options = null) : IAsyncDis
                     .ConfigureAwait(false);
 
                 var connection = new Connection(pipe, stream);
-                connection.StartReading(OnResponse, OnClosed);
+                connection.StartReading(OnResponse, () => OnClosed(connection));
                 _connection = connection;
                 return connection;
             }
@@ -151,15 +157,18 @@ public sealed class ServiceControlClient(IpcOptions? options = null) : IAsyncDis
     {
         if (_pending.TryGetValue(response.RequestId, out var pending))
         {
-            pending.TrySetResult(response);
+            pending.Response.TrySetResult(response);
         }
     }
 
-    private void OnClosed()
+    private void OnClosed(Connection closed)
     {
         foreach (var pending in _pending.Values)
         {
-            pending.TrySetException(new ServiceUnavailableException());
+            if (ReferenceEquals(pending.Connection, closed))
+            {
+                pending.Response.TrySetException(new ServiceUnavailableException());
+            }
         }
     }
 

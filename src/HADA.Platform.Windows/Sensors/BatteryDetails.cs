@@ -41,6 +41,10 @@ public static class BatteryDetails
     private static int? ReadCycles() =>
         Sum("SELECT CycleCount FROM BatteryCycleCount", "CycleCount") is > 0 and var cycles ? (int)cycles : null;
 
+    // ACPI / WMI sentinel values returned by battery drivers when capacity or rate is unknown.
+    private const uint UnknownValue = 0xFFFFFFFF;
+    private const uint UnknownRateAlt = 0x80000000;
+
     // The driver gives milliwatts: into the battery while it charges, out of it while it discharges, none while it rests.
     private static double? ReadWatts()
     {
@@ -54,13 +58,26 @@ public static class BatteryDetails
                 using (item)
                 {
                     var rate = item["Charging"] is true ? item["ChargeRate"] : item["Discharging"] is true ? item["DischargeRate"] : null;
-                    milliwatts = (milliwatts ?? 0) + Math.Abs(Convert.ToDouble(rate ?? 0, CultureInfo.InvariantCulture));
+                    if (rate is null)
+                    {
+                        milliwatts ??= 0;
+                        continue;
+                    }
+
+                    var raw = Convert.ToDouble(rate, CultureInfo.InvariantCulture);
+                    if (raw is UnknownValue or UnknownRateAlt)
+                    {
+                        continue;
+                    }
+
+                    milliwatts = (milliwatts ?? 0) + Math.Abs(raw);
                 }
             }
 
             return milliwatts / 1000;
         }
-        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or COMException)
+        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or COMException
+            or InvalidCastException or FormatException or OverflowException)
         {
             return null;
         }
@@ -80,14 +97,21 @@ public static class BatteryDetails
                 {
                     if (item[property] is { } value)
                     {
-                        sum = (sum ?? 0) + Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                        var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                        if (number == UnknownValue)
+                        {
+                            continue;
+                        }
+
+                        sum = (sum ?? 0) + number;
                     }
                 }
             }
 
             return sum;
         }
-        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or COMException)
+        catch (Exception ex) when (ex is ManagementException or UnauthorizedAccessException or COMException
+            or InvalidCastException or FormatException or OverflowException)
         {
             return null;
         }
