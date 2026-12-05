@@ -15,4 +15,13 @@ public sealed partial class CustomSensorsPage : UserControl
             sensor.RefreshDevices();
         }
     }
+
+    /// <summary>Reads running and installed applications again when the picker opens.</summary>
+    private void OnAppPickerOpened(object? sender, EventArgs e)
+    {
+        if (sender is Control { DataContext: CustomSensorViewModel sensor })
+        {
+            sensor.RefreshApps();
+        }
+    }
 }

@@ -2,6 +2,18 @@
 
 Installers are on the [releases page](https://github.com/inowakowski/home-assistant-desktop-app/releases). Versions before 1.0 were previews. The page keeps the newest versions only; an older one can still be built from its tag. **Versions before 1.15.1 have security flaws that 1.15.1 fixes**: update to it or a later one.
 
+## 1.15.6 (preview)
+
+Global keyboard shortcuts to open HADA and the Home Assistant dashboard, an application picker for custom entities, removal of the legacy WPF settings window (while keeping the low-memory tray process), and a batch of security and stability fixes. A preview, as 1.15.2 to 1.15.5 are.
+
+- **Keyboard shortcuts for opening HADA and the dashboard:** set global shortcuts under **Settings → For you → Keyboard shortcuts** to open or focus the HADA window and the Home Assistant dashboard from any app. Configured shortcuts are also shown next to their entries in the tray icon's menu, and apply immediately without restarting.
+- **Application picker for custom entities:** **Button: start a program** and **Program is running** now offer a drop-down list of installed (and running) apps on the computer, plus a **Browse for a program…** button (resolving Windows `.lnk` shortcuts automatically).
+- **Single settings window (`HADA.App`):** the legacy WPF settings window has been removed from `HADA.Tray`. On Windows, `HADA.Tray` stays a lightweight background tray process (and separate `--dashboard` process) and opens `HADA.App` on demand so background memory stays minimal.
+- **Security and stability fixes:**
+  - **IPC & service:** handshake and command write timeouts in `IpcServer`, startup ordering and ownership re-checks preventing session clients from claiming service entities, single-user enforcement for portable mode, pipe handle leak fix in `ServiceControlClient`, bounded output in `CommandRunner`, bounded downloads in `UpdateDownloader`, and reload CTS cleanup in `EngineSupervisor`.
+  - **Connections:** OAuth access token expiry now uses UTC time (surviving hibernation) and refreshes once on `auth_invalid`, fixed `LocalUrl` reconnect backoff storm, disabled redirects on OAuth/webhook requests, fixed subpath base URLs in `HomeAssistantAuth`, cleared remembered MQTT broker IP on network changes, and fixed MQTT `state_class`, retained attribute cleanup, and ARM64 disconnect signaling.
+  - **Platforms & UI:** fixed macOS `osascript` option termination (`--`) and Carbon hotkey callback exception handling; fixed Linux X11 `XCloseDisplay` double/triple-free and D-Bus notification tag leaks; fixed Windows WMI battery unknown-value sentinels (`0xFFFFFFFF`), PDH GPU error masking and multi-GPU grouping, PID 0 `"Idle"` foreground window race, `IEnumNetworks` COM leak, `DashboardWindow` close/clamping races, and `AsyncCommand` / Avalonia exit exception handling.
+
 ## 1.15.5 (preview)
 
 Two fixes for Matter: the app added after the only one was removed can switch things again, and apps go on seeing what changes after HADA starts again. A preview, as 1.15.2 to 1.15.4 are.

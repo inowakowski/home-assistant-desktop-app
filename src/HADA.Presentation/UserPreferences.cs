@@ -3,6 +3,8 @@ using System.Runtime.Versioning;
 using System.Security;
 using System.Text.Json;
 using HADA.Core;
+using HADA.Core.Hosting;
+using HADA.Core.Input;
 using Microsoft.Win32;
 
 namespace HADA.Presentation;
@@ -31,8 +33,9 @@ public static class UserPreferences
     private const string DashboardSelectedValue = "DashboardSelected";
     private const string BrowserValue = "NotificationBrowser";
     private const string SidebarValue = "SidebarCollapsed";
-    private const string PreviousWindowValue = "PreviousWindow";
     private const string BackgroundNoticeValue = "BackgroundNoticeHidden";
+    private const string OpenWindowHotkeyValue = "OpenWindowHotkey";
+    private const string OpenDashboardHotkeyValue = "OpenDashboardHotkey";
 
     private static readonly IPreferenceStore Store = OperatingSystem.IsWindows() && !AppInstance.IsPortable
         ? new RegistryPreferenceStore()
@@ -112,13 +115,6 @@ public static class UserPreferences
         set => Store.Write(BackgroundNoticeValue, value ? 1 : null);
     }
 
-    /// <summary>Whether the tray icon opens the previous window rather than the new one, while both come with HADA.</summary>
-    public static bool UsesPreviousWindow
-    {
-        get => Store.ReadNumber(PreviousWindowValue) is 1;
-        set => Store.Write(PreviousWindowValue, value ? 1 : null);
-    }
-
     /// <summary>
     /// The program file of the browser that addresses of notifications are opened in; empty for the default
     /// browser. See <see cref="IDesktop.InstalledBrowsers"/>.
@@ -127,6 +123,32 @@ public static class UserPreferences
     {
         get => Store.ReadText(BrowserValue) ?? string.Empty;
         set => Store.Write(BrowserValue, string.IsNullOrWhiteSpace(value) ? null : value);
+    }
+
+    /// <summary>Global keyboard shortcut that opens or focuses the HADA window; empty for none.</summary>
+    public static string OpenWindowHotkey
+    {
+        get => ReadShortcut(OpenWindowHotkeyValue);
+        set => WriteShortcut(OpenWindowHotkeyValue, value);
+    }
+
+    /// <summary>Global keyboard shortcut that opens or focuses the Home Assistant dashboard; empty for none.</summary>
+    public static string OpenDashboardHotkey
+    {
+        get => ReadShortcut(OpenDashboardHotkeyValue);
+        set => WriteShortcut(OpenDashboardHotkeyValue, value);
+    }
+
+    private static string ReadShortcut(string name) =>
+        Store.ReadText(name) is { Length: > 0 } text && KeyCombination.TryNormalizeGlobalShortcut(text, out var normalized)
+            ? normalized
+            : string.Empty;
+
+    private static void WriteShortcut(string name, string? value)
+    {
+        var normalized = KeyCombination.TryNormalizeGlobalShortcut(value, out var valid) ? valid : string.Empty;
+        Store.Write(name, normalized.Length > 0 ? normalized : null);
+        AppSignal.TrySet(AppInstance.TrayPreferencesChangedSignalName);
     }
 }
 

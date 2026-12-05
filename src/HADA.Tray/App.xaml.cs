@@ -2,48 +2,40 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Markup;
-using System.Windows.Media;
 using System.Windows.Threading;
-using HADA.Core.Hosting;
-using HADA.Core.Logging;
 using HADA.Core;
 using HADA.Core.Abstractions;
 using HADA.Core.Actions;
+using HADA.Core.Hosting;
+using HADA.Core.Logging;
 using HADA.Core.Models;
 using HADA.Ipc;
 using HADA.Platform.Windows.Desktop;
 using HADA.Presentation;
 using HADA.Presentation.Localization;
-using HADA.Tray.Localization;
 using HADA.Tray.Session;
-using HADA.Presentation.ViewModels;
 using HADA.Tray.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Wpf.Ui.Appearance;
-using Wpf.Ui.Markup;
 
 namespace HADA.Tray;
 
 /// <summary>
 /// Runs in the user's session, in one of two roles chosen by the command line.
 /// As the tray it hosts the session sensors (active window, volume, …) and actions (volume, media keys,
-/// notifications, …), connects them to the service over the IPC pipe and shows the notification-area icon. As the window (<c>--settings</c>) it is the status and settings window.
+/// notifications, …), connects them to the service over the IPC pipe and shows the notification-area icon.
+/// As <c>--dashboard</c> it runs the WebView2 dashboard window in its own process. The settings window itself is
+/// <c>HADA.App.exe</c>, started as a separate process so the tray stays small in memory.
 /// </summary>
 /// <remarks>
-/// The window is a process of its own on purpose. Showing any WPF window sets up the graphics pipeline, which costs
-/// a few hundred megabytes that are never given back; in a separate process they go away when the window is closed,
-/// and the tray, which runs all day, stays small.
 /// <para>
 /// <c>--background</c> starts the tray without opening the window (use it for sign-in startup).
 /// <c>--autostart</c> marks a start made by Windows at sign-in; the tray then exits if the user turned autostart off.
-/// <c>--settings</c> runs as the window, without tray icon or sensors.
+/// <c>--settings</c> opens the settings window (<c>HADA.App.exe</c>) and exits.
 /// <c>--dashboard</c> runs as the dashboard window, showing the address chosen on the Settings page.
 /// <c>--exit</c> tells the tray app that is already running to exit, and its windows to close, and does nothing else.
 /// <c>--page overview|connections|entities|custom|settings|logs</c> chooses the page the window opens on.
@@ -75,7 +67,9 @@ public partial class App : Application
     private GlobalHotkeys? _hotkeys;
     private ServiceProcess? _portableService;
     private AppSignal? _exitSignal;
-    private MainWindow? _mainWindow;
+    private AppSignal? _preferencesSignal;
+    private QuickActions? _quickActions;
+    private IReadOnlyList<QuickActionInfo> _currentQuickActions = [];
     private Window? _roleWindow;
     private bool _isShowingError;
 
@@ -89,7 +83,7 @@ public partial class App : Application
         _fileLog = new FileLoggerProvider(new FileLoggerOptions
         {
             FilePath = Path.Combine(
-                AppFolders.UserLogs, isDashboard ? "dashboard-window.log" : isWindow ? "settings-window.log" : "tray.log"),
+                AppFolders.UserLogs, isDashboard ? "dashboard-window.log" : "tray.log"),
         });
         _logger = _fileLog.CreateLogger(typeof(App).FullName!);
 
@@ -111,7 +105,8 @@ public partial class App : Application
             }
             else if (isWindow)
             {
-                StartWindow(page);
+                OpenWindow(page);
+                Shutdown();
             }
             else
             {
@@ -132,6 +127,7 @@ public partial class App : Application
         _showWindowSignal?.Dispose();
         _closeWindowSignal?.Dispose();
         _exitSignal?.Dispose();
+        _preferencesSignal?.Dispose();
         _hotkeys?.Dispose();
         _trayIcon?.Dispose();
         if (_host is not null)
@@ -221,16 +217,20 @@ public partial class App : Application
 
         _host.Services.GetRequiredService<NotificationPresenter>().Show = request => _ = toasts.ShowAsync(request);
 
-        // Quick actions: in the icon's menu, and under their shortcuts. Hotkeys belong to this, the message-pumping thread.
+        // Quick actions and personal window/dashboard shortcuts. Hotkeys belong to this, the message-pumping thread.
         _hotkeys = new GlobalHotkeys(_logger);
-        var quickActions = _host.Services.GetRequiredService<QuickActions>();
+        _quickActions = _host.Services.GetRequiredService<QuickActions>();
         void ShowQuickActions(IReadOnlyList<QuickActionInfo> actions) => Dispatcher.InvokeAsync(() =>
         {
-            _trayIcon?.SetQuickActions([.. actions.Select(action => (action.Name, action.Hotkey, (Action)(() => quickActions.Choose(action))))]);
-            _hotkeys?.Set(actions.Select(action => (action.Hotkey, action.Name, (Action)(() => quickActions.Choose(action)))));
+            _currentQuickActions = actions;
+            _trayIcon?.SetQuickActions([.. actions.Select(action => (action.Name, action.Hotkey, (Action)(() => _quickActions.Choose(action))))]);
+            RegisterHotkeys();
         });
-        quickActions.Changed += ShowQuickActions;
-        ShowQuickActions(quickActions.Current);
+        _quickActions.Changed += ShowQuickActions;
+        ShowQuickActions(_quickActions.Current);
+
+        _preferencesSignal = AppSignal.Listen(
+            AppInstance.TrayPreferencesChangedSignalName, () => Dispatcher.InvokeAsync(RegisterHotkeys));
 
         _host.Services.GetRequiredService<IHostApplicationLifetime>()
             .ApplicationStopping.Register(() => Dispatcher.InvokeAsync(() => Shutdown()));
@@ -272,24 +272,38 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Starts the window as its own process; if one is open already, that process brings it to the front instead.
-    /// The new window where it came with this copy, unless its user went back to the previous one.
+    /// Starts the settings window (<c>HADA.App.exe</c>) as its own process; if one is open already, that process
+    /// brings it to the front instead.
     /// </summary>
     private void OpenWindow(string? page)
     {
         string[] pageArguments = page is null ? [] : [PageArgument, page];
-        if (!UserPreferences.UsesPreviousWindow && File.Exists(NewWindowPath))
+        if (FindWindowPath() is { } windowPath)
         {
-            Start(NewWindowPath, pageArguments);
+            Start(windowPath, pageArguments);
         }
         else
         {
-            Start(Environment.ProcessPath!, [SettingsArgument, .. pageArguments]);
+            System.Windows.MessageBox.Show(
+                $"HADA.App.exe was not found next to {AppContext.BaseDirectory}.",
+                Loc.Get("Error_UnexpectedTitle"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
     }
 
-    /// <summary>The new window, beside the tray app's folder.</summary>
-    private static string NewWindowPath => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "app", "HADA.App.exe"));
+    /// <summary>Finds <c>HADA.App.exe</c> beside the tray folder (installed/portable) or in a sibling dev build.</summary>
+    private static string? FindWindowPath()
+    {
+        string[] candidates =
+        [
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "app", "HADA.App.exe")),
+            Path.Combine(AppContext.BaseDirectory, "HADA.App.exe"),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "HADA.App", "bin", "Debug", "net10.0", "HADA.App.exe")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "HADA.App", "bin", "Release", "net10.0", "HADA.App.exe")),
+        ];
+        return candidates.FirstOrDefault(File.Exists);
+    }
 
     /// <summary>
     /// Opens the dashboard window at the dashboard chosen in the menu. The window is another process, and may be
@@ -299,6 +313,42 @@ public partial class App : Application
     {
         UserPreferences.DashboardSelected = id;
         Start(Environment.ProcessPath!, [DashboardArgument]);
+    }
+
+    private void OpenSelectedDashboard()
+    {
+        if (UserPreferences.SelectedDashboard is { } dashboard)
+        {
+            OpenDashboard(dashboard.Id);
+        }
+    }
+
+    private void RegisterHotkeys()
+    {
+        if (_hotkeys is null)
+        {
+            return;
+        }
+
+        var entries = new List<(string Shortcut, string Name, Action Pressed)>();
+        if (_quickActions is { } quickActions)
+        {
+            entries.AddRange(_currentQuickActions.Select(action => (action.Hotkey, action.Name, (Action)(() => quickActions.Choose(action)))));
+        }
+
+        var openHotkey = UserPreferences.OpenWindowHotkey;
+        if (openHotkey.Length > 0)
+        {
+            entries.Add((openHotkey, Loc.Get("Tray_Open"), () => OpenWindow(page: null)));
+        }
+
+        var dashboardHotkey = UserPreferences.OpenDashboardHotkey;
+        if (dashboardHotkey.Length > 0)
+        {
+            entries.Add((dashboardHotkey, Loc.Get("Tray_Dashboard"), OpenSelectedDashboard));
+        }
+
+        _hotkeys.Set(entries);
     }
 
     /// <summary>Starts a window: this program again in another of its roles, or the new window.</summary>
@@ -360,40 +410,6 @@ public partial class App : Application
         return true;
     }
 
-    private void StartWindow(string? page)
-    {
-        // One window per user and privilege level: the administrator copy opened with "Unlock editing" may run
-        // next to the normal one for a moment, while that one is closing.
-        if (!TakeWindowRole(AppInstance.WindowRoleName(Elevation.IsElevated)))
-        {
-            Shutdown();
-            return;
-        }
-
-        // Software rendering: on some graphics drivers, notably on ARM64, setting up hardware rendering alone
-        // takes over 200 MB, and these pages have nothing a CPU cannot draw instantly.
-        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
-
-        // Loaded here rather than in App.xaml, so the tray never pays for the control library it does not use.
-        Resources.MergedDictionaries.Add(new ThemesDictionary { Theme = ApplicationTheme.Dark });
-        Resources.MergedDictionaries.Add(new ControlsDictionary());
-        Resources.MergedDictionaries.Add(new ResourceDictionary
-        {
-            Source = new Uri("pack://application:,,,/HADA.Tray;component/Views/Styles.xaml"),
-        });
-        ApplicationThemeManager.ApplySystemTheme(true);
-
-        var client = new ServiceControlClient(new IpcOptions { ClientName = $"ui:{Environment.UserName}" });
-        // The settings of a portable copy are its user's own; there is no administrator window to unlock.
-        var viewModel = new MainViewModel(
-            client, new WindowsDesktop(), Elevation.IsElevated && !AppInstance.IsPortable, AppInstance.IsPortable, RequestElevation);
-        _mainWindow = new MainWindow(viewModel, PageNames.Find(page));
-        _roleWindow = _mainWindow;
-        _mainWindow.Closed += (_, _) => Shutdown();
-        _mainWindow.Show();
-        _mainWindow.Activate();
-    }
-
     /// <summary>The name a dashboard goes by where there are several; none where it is the only one.</summary>
     private static string? DashboardName(Dashboard dashboard) => UserPreferences.AllDashboards.Count > 1 ? dashboard.Name : null;
 
@@ -416,19 +432,6 @@ public partial class App : Application
         }
 
         _roleWindow.Activate();
-    }
-
-    private bool RequestElevation()
-    {
-        var page = _mainWindow is null ? "overview" : PageNames.NameOf(_mainWindow.CurrentPage);
-        if (!Elevation.TryRelaunchElevated($"{SettingsArgument} {PageArgument} {page}"))
-        {
-            return false;
-        }
-
-        // The elevated copy takes over editing; this window would only show stale values.
-        _mainWindow?.Close();
-        return true;
     }
 
     private static bool HasArgument(StartupEventArgs e, string argument) =>

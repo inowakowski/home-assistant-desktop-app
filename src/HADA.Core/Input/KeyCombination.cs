@@ -104,6 +104,34 @@ public readonly record struct KeyCombination(KeyModifiers Modifiers, ushort Virt
         return true;
     }
 
+    /// <summary>
+    /// Whether this combination is suitable as a global keyboard shortcut: at least one of Ctrl, Alt or Win, plus a key.
+    /// </summary>
+    public bool IsGlobalShortcut =>
+        VirtualKey != 0 && (Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Win)) != 0;
+
+    /// <summary>
+    /// Normalizes a global keyboard shortcut string. Empty text clears the shortcut and returns <see langword="true"/>;
+    /// otherwise the text must parse to a combination with <see cref="IsGlobalShortcut"/>.
+    /// </summary>
+    public static bool TryNormalizeGlobalShortcut(string? text, out string normalized)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            normalized = string.Empty;
+            return true;
+        }
+
+        if (TryParse(text, out var combination) && combination.IsGlobalShortcut)
+        {
+            normalized = combination.ToString();
+            return true;
+        }
+
+        normalized = string.Empty;
+        return false;
+    }
+
     /// <summary>The combination in the form <see cref="TryParse"/> reads, e.g. <c>Ctrl+Alt+L</c>.</summary>
     public override string ToString()
     {

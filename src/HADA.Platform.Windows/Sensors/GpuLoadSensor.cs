@@ -17,7 +17,9 @@ public sealed class GpuLoad : IDisposable
 {
     private const string CounterPath = @"\GPU Engine(*)\Utilization Percentage";
     private const uint FormatDouble = 0x00000200;
+    private const uint NoInstance = 0x800007D1;
     private const uint MoreData = 0x800007D2;
+    private const uint NoData = 0x800007D5;
 
     // PDH_FMT_COUNTERVALUE_ITEM_W on 64-bit Windows: a name pointer, a status, padding, then the value.
     private const int ItemSize = 24;
@@ -25,6 +27,7 @@ public sealed class GpuLoad : IDisposable
     private const int StatusOffset = 8;
     private const int ValueOffset = 16;
 
+    private const string AdapterMarker = "_luid_";
     private const string EngineTypeMarker = "_engtype_";
 
     private nint _query;
@@ -80,10 +83,11 @@ public sealed class GpuLoad : IDisposable
         }
 
         uint size = 0;
-        if (NativeMethods.PdhGetFormattedCounterArray(_counter, FormatDouble, ref size, out _, null) != MoreData || size == 0)
+        var status = NativeMethods.PdhGetFormattedCounterArray(_counter, FormatDouble, ref size, out _, null);
+        if (status != MoreData || size == 0)
         {
-            // No program is using the graphics processor at all, or the counters are gone.
-            return size == 0 ? 0 : null;
+            // No program is using the graphics processor at all, or the counters failed to read.
+            return status is 0 or NoData or NoInstance ? 0 : null;
         }
 
         var buffer = new byte[size];
@@ -94,7 +98,7 @@ public sealed class GpuLoad : IDisposable
                 return null;
             }
 
-            var byEngineType = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            var byEngine = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < count; i++)
             {
                 var item = start + (i * ItemSize);
@@ -103,14 +107,24 @@ public sealed class GpuLoad : IDisposable
                     continue;
                 }
 
-                // Instances are named "pid_1234_luid_0x…_phys_0_eng_0_engtype_3D".
+                // Instances are named "pid_1234_luid_0x…_phys_0_eng_0_engtype_3D"; group per physical GPU engine.
                 var name = Marshal.PtrToStringUni(*(nint*)(item + NameOffset)) ?? string.Empty;
-                var marker = name.LastIndexOf(EngineTypeMarker, StringComparison.OrdinalIgnoreCase);
-                var engineType = marker >= 0 ? name[(marker + EngineTypeMarker.Length)..] : name;
-                byEngineType[engineType] = byEngineType.GetValueOrDefault(engineType) + *(double*)(item + ValueOffset);
+                var adapterMarker = name.IndexOf(AdapterMarker, StringComparison.OrdinalIgnoreCase);
+                string engineKey;
+                if (adapterMarker >= 0)
+                {
+                    engineKey = name[(adapterMarker + 1)..];
+                }
+                else
+                {
+                    var marker = name.LastIndexOf(EngineTypeMarker, StringComparison.OrdinalIgnoreCase);
+                    engineKey = marker >= 0 ? name[(marker + EngineTypeMarker.Length)..] : name;
+                }
+
+                byEngine[engineKey] = byEngine.GetValueOrDefault(engineKey) + *(double*)(item + ValueOffset);
             }
 
-            return byEngineType.Count == 0 ? 0 : Math.Clamp(byEngineType.Values.Max(), 0, 100);
+            return byEngine.Count == 0 ? 0 : Math.Clamp(byEngine.Values.Max(), 0, 100);
         }
     }
 

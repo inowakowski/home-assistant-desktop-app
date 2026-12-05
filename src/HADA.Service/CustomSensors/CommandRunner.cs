@@ -13,6 +13,9 @@ public static class CommandRunner
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
 
+    // Keeps a runaway command from exhausting service memory while still holding plenty of output for logs and sensors.
+    private const int MaxOutputChars = 64 * 1024;
+
     // Full paths, so a shell planted elsewhere on PATH is never run with the service's privileges.
     private static readonly string ExecutablePath = OperatingSystem.IsWindows()
         ? Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe")
@@ -66,8 +69,8 @@ public static class CommandRunner
             // Nothing to feed it; closing input keeps a command that reads from it from waiting forever.
             process.StandardInput.Close();
 
-            var output = process.StandardOutput.ReadToEndAsync(limit.Token);
-            var error = process.StandardError.ReadToEndAsync(limit.Token);
+            var output = ReadBoundedAsync(process.StandardOutput, MaxOutputChars, limit.Token);
+            var error = ReadBoundedAsync(process.StandardError, MaxOutputChars, limit.Token);
             await process.WaitForExitAsync(limit.Token).ConfigureAwait(false);
             return new CommandResult(process.ExitCode, (await output.ConfigureAwait(false)).Trim(), (await error.ConfigureAwait(false)).Trim());
         }
@@ -81,6 +84,23 @@ public static class CommandRunner
 
             throw new TimeoutException($"The {ShellName} command did not finish within {timeout.TotalSeconds:0} s.");
         }
+    }
+
+    private static async Task<string> ReadBoundedAsync(StreamReader reader, int maxChars, CancellationToken cancellationToken)
+    {
+        var collected = new StringBuilder();
+        var buffer = new char[4096];
+        int read;
+        while ((read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            var remaining = maxChars - collected.Length;
+            if (remaining > 0)
+            {
+                collected.Append(buffer, 0, Math.Min(read, remaining));
+            }
+        }
+
+        return collected.ToString();
     }
 
     private static void TryKill(Process process)

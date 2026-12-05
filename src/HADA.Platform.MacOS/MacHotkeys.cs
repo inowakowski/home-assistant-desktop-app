@@ -102,16 +102,26 @@ public sealed partial class MacHotkeys : IDisposable
         _actions.Clear();
     }
 
+    private const int EventNotHandledErr = -9874;
+
     private int OnHotKey(IntPtr callRef, IntPtr eventRef, IntPtr userData)
     {
-        if (GetEventParameter(eventRef, DirectObject, HotKeyIdType, IntPtr.Zero, (nuint)Marshal.SizeOf<EventHotKeyId>(), IntPtr.Zero, out var hotKeyId) == 0
-            && hotKeyId.Signature == Signature
-            && _actions.TryGetValue(hotKeyId.Id, out var pressed))
+        try
         {
-            pressed();
+            if (GetEventParameter(eventRef, DirectObject, HotKeyIdType, IntPtr.Zero, (nuint)Marshal.SizeOf<EventHotKeyId>(), IntPtr.Zero, out var hotKeyId) == 0
+                && hotKeyId.Signature == Signature
+                && _actions.TryGetValue(hotKeyId.Id, out var pressed))
+            {
+                pressed();
+                return 0;
+            }
+        }
+        catch
+        {
+            // Never let a managed exception unwind across Carbon's native callback boundary.
         }
 
-        return 0;
+        return EventNotHandledErr;
     }
 
     [StructLayout(LayoutKind.Sequential)]

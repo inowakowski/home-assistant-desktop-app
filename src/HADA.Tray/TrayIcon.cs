@@ -3,7 +3,6 @@ using System.Windows.Forms;
 using System.Windows.Threading;
 using HADA.Presentation;
 using HADA.Presentation.Localization;
-using HADA.Tray.Localization;
 using Microsoft.Win32;
 
 namespace HADA.Tray;
@@ -73,7 +72,13 @@ internal sealed class TrayIcon : IDisposable
 
     private void BuildMenu()
     {
+        var previous = new ToolStripItem[_menu.Items.Count];
+        _menu.Items.CopyTo(previous, 0);
         _menu.Items.Clear();
+        foreach (var item in previous)
+        {
+            item.Dispose();
+        }
         foreach (var (name, shortcut, chosen) in _quickActions)
         {
             _menu.Items.Add(new ToolStripMenuItem(name, image: null, (_, _) => chosen())
@@ -88,15 +93,24 @@ internal sealed class TrayIcon : IDisposable
             _menu.Items.Add(new ToolStripSeparator());
         }
 
-        _menu.Items.Add(new ToolStripMenuItem(Loc.Get("Tray_Open"), image: null, (_, _) => _open()) { Font = _boldFont });
+        var openHotkey = UserPreferences.OpenWindowHotkey;
+        _menu.Items.Add(new ToolStripMenuItem(Loc.Get("Tray_Open"), image: null, (_, _) => _open())
+        {
+            Font = _boldFont,
+            ShortcutKeyDisplayString = openHotkey.Length > 0 ? openHotkey : null,
+        });
+
         // One dashboard needs no name; several are told apart by the Home Assistant each shows.
         var dashboards = UserPreferences.AllDashboards;
+        var dashboardHotkey = UserPreferences.OpenDashboardHotkey;
+        var defaultDashboardId = UserPreferences.SelectedDashboard?.Id;
         foreach (var dashboard in dashboards)
         {
-            _menu.Items.Add(
-                dashboards.Count == 1 ? Loc.Get("Tray_Dashboard") : Loc.Format("Tray_DashboardNamed", dashboard.Name),
-                image: null,
-                (_, _) => _openDashboard(dashboard.Id));
+            var label = dashboards.Count == 1 ? Loc.Get("Tray_Dashboard") : Loc.Format("Tray_DashboardNamed", dashboard.Name);
+            _menu.Items.Add(new ToolStripMenuItem(label, image: null, (_, _) => _openDashboard(dashboard.Id))
+            {
+                ShortcutKeyDisplayString = dashboardHotkey.Length > 0 && dashboard.Id == defaultDashboardId ? dashboardHotkey : null,
+            });
         }
 
         _menu.Items.Add(new ToolStripSeparator());

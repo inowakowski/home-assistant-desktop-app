@@ -151,17 +151,25 @@ public sealed partial class App : Application
 
     private async Task StartAgentAsync(IClassicDesktopStyleApplicationLifetime desktop, MainWindow window)
     {
-        // Asked to end, as when the user signs out: as tidily as from the icon's menu, the service told to stop.
-        _terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+        try
         {
-            context.Cancel = true;
-            Dispatcher.UIThread.Post(() => Exit(desktop));
-        });
+            // Asked to end, as when the user signs out: as tidily as from the icon's menu, the service told to stop.
+            _terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+            {
+                context.Cancel = true;
+                Dispatcher.UIThread.Post(() => Exit(desktop));
+            });
 
-        _agent = await Agent.StartAsync(
-            this,
-            () => Dispatcher.UIThread.Post(window.BringToFront),
-            () => Dispatcher.UIThread.Post(() => Exit(desktop)));
+            _agent = await Agent.StartAsync(
+                this,
+                () => Dispatcher.UIThread.Post(window.BringToFront),
+                () => Dispatcher.UIThread.Post(() => Exit(desktop)));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            Dispatcher.UIThread.Post(() => Exit(desktop));
+        }
     }
 
     /// <summary>Ends the app, its agent and the service the agent started.</summary>
@@ -179,6 +187,10 @@ public sealed partial class App : Application
             {
                 await agent.DisposeAsync();
             }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
         }
         finally
         {

@@ -16,11 +16,10 @@ public sealed partial class X11ActiveWindow : IDisposable
     private const ulong AnyPropertyType = 0;
     private const int Success = 0;
 
-    private readonly IntPtr _display;
+    private IntPtr _display;
     private readonly ulong _root;
     private readonly ulong _activeWindow;
     private readonly ulong _windowName;
-    private readonly ulong _utf8;
     private readonly ulong _pid;
     private readonly ulong _state;
     private readonly ulong _fullScreen;
@@ -34,7 +33,6 @@ public sealed partial class X11ActiveWindow : IDisposable
         _root = XDefaultRootWindow(display);
         _activeWindow = XInternAtom(display, "_NET_ACTIVE_WINDOW", false);
         _windowName = XInternAtom(display, "_NET_WM_NAME", false);
-        _utf8 = XInternAtom(display, "UTF8_STRING", false);
         _pid = XInternAtom(display, "_NET_WM_PID", false);
         _state = XInternAtom(display, "_NET_WM_STATE", false);
         _fullScreen = XInternAtom(display, "_NET_WM_STATE_FULLSCREEN", false);
@@ -49,7 +47,7 @@ public sealed partial class X11ActiveWindow : IDisposable
     {
         lock (_lock)
         {
-            return ActiveWindow() is { } window ? Describe(window) : null;
+            return _display != IntPtr.Zero && ActiveWindow() is { } window ? Describe(window) : null;
         }
     }
 
@@ -61,7 +59,7 @@ public sealed partial class X11ActiveWindow : IDisposable
     {
         lock (_lock)
         {
-            if (ActiveWindow() is not { } window || ReadProperty(window, _state) is not { } atoms)
+            if (_display == IntPtr.Zero || ActiveWindow() is not { } window || ReadProperty(window, _state) is not { } atoms)
             {
                 return false;
             }
@@ -79,7 +77,17 @@ public sealed partial class X11ActiveWindow : IDisposable
         }
     }
 
-    public void Dispose() => _ = X11Session.XCloseDisplay(_display);
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            if (_display != IntPtr.Zero)
+            {
+                _ = X11Session.XCloseDisplay(_display);
+                _display = IntPtr.Zero;
+            }
+        }
+    }
 
     private ulong? ActiveWindow()
     {

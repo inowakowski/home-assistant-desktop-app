@@ -178,9 +178,20 @@ public static class NotificationContent
         }
 
         // "//host/path" would be another computer's, whatever the base; only a plain path is Home Assistant's own.
-        var url = baseUrl is not null && address.StartsWith('/') && !address.StartsWith("//", StringComparison.Ordinal)
-            ? new Uri(baseUrl, address.TrimStart('/'))
-            : Uri.TryCreate(address, UriKind.Absolute, out var absolute) ? absolute : null;
+        Uri? url;
+        if (baseUrl is not null && address.StartsWith('/') && !address.StartsWith("//", StringComparison.Ordinal))
+        {
+            var relative = address.TrimStart('/');
+            if (relative.Contains("://", StringComparison.Ordinal) || !Uri.TryCreate(baseUrl, relative, out url) || !Uri.Compare(baseUrl, url, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase).Equals(0))
+            {
+                return null;
+            }
+        }
+        else
+        {
+            url = Uri.TryCreate(address, UriKind.Absolute, out var absolute) ? absolute : null;
+        }
+
         return url is not null && (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps)
             ? url.AbsoluteUri
             : null;

@@ -92,7 +92,19 @@
                                     <Grid ColumnDefinitions="*,Auto,Auto">
                                         <StackPanel Spacing="6">
                                             <TextBlock Classes="caption secondary" Text="{Binding ValueLabel}" />
-                                            <TextBox PlaceholderText="{Binding ValuePlaceholder}" Text="{Binding Value}" />
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBox PlaceholderText="{Binding ValuePlaceholder}" Text="{Binding Value}" />
+                                                <Button
+                                                    Grid.Column="1"
+                                                    Margin="8,0,0,0"
+                                                    VerticalAlignment="Stretch"
+                                                    AutomationProperties.Name="{l:Tr Custom_BrowseApp}"
+                                                    Command="{Binding BrowseProgramCommand}"
+                                                    IsVisible="{Binding ShowsAppPicker}"
+                                                    ToolTip.Tip="{l:Tr Custom_BrowseApp}">
+                                                    <fi:FluentIcon FontSize="16" Icon="FolderOpen" />
+                                                </Button>
+                                            </Grid>
                                         </StackPanel>
                                         <StackPanel
                                             Grid.Column="1"
@@ -118,6 +130,25 @@
                                                 <ComboBox.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:UsbDeviceOption">
                                                         <TextBlock Text="{Binding Label}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel
+                                            Grid.Column="1"
+                                            Width="320"
+                                            Margin="16,0,0,0"
+                                            IsVisible="{Binding ShowsAppPicker}"
+                                            Spacing="6">
+                                            <TextBlock Classes="caption secondary" Text="{Binding AppPickerLabel}" />
+                                            <ComboBox
+                                                HorizontalAlignment="Stretch"
+                                                DropDownOpened="OnAppPickerOpened"
+                                                ItemsSource="{Binding AvailableApps}"
+                                                SelectedItem="{Binding SelectedApp}">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:AppPickerOption">
+                                                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
                                                     </DataTemplate>
                                                 </ComboBox.ItemTemplate>
                                             </ComboBox>

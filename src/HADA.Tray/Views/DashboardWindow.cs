@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Media.Imaging;
 using HADA.Core;
 using HADA.Presentation.Localization;
-using HADA.Tray.Localization;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -25,6 +24,7 @@ public sealed class DashboardWindow : Window
 
     private readonly WebView2 _browser = new();
     private Uri _address;
+    private bool _closed;
     private readonly TaskCompletionSource<bool> _firstNavigation = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <param name="name">Whose dashboard it is, for the title; <see langword="null"/> when there is only one.</param>
@@ -39,13 +39,19 @@ public sealed class DashboardWindow : Window
         MinHeight = 400;
         Content = _browser;
 
-        // Near the notification area, where the click came from.
+        // Near the notification area, where the click came from; clamped so the title bar stays on screen.
         var area = SystemParameters.WorkArea;
+        Height = Math.Min(Height, Math.Max(MinHeight, area.Height - (2 * Gap)));
+        Width = Math.Min(Width, Math.Max(MinWidth, area.Width - (2 * Gap)));
         WindowStartupLocation = WindowStartupLocation.Manual;
-        Left = area.Right - Width - Gap;
-        Top = area.Bottom - Height - Gap;
+        Left = Math.Max(area.Left + Gap, area.Right - Width - Gap);
+        Top = Math.Max(area.Top + Gap, area.Bottom - Height - Gap);
         Loaded += OnLoaded;
-        Closed += (_, _) => _browser.Dispose();
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _browser.Dispose();
+        };
     }
 
     /// <summary>Shows another dashboard in this window; one it shows already is left as it is, not loaded anew.</summary>
@@ -76,17 +82,36 @@ public sealed class DashboardWindow : Window
             var environment = await CoreWebView2Environment.CreateAsync(
                 browserExecutableFolder: null,
                 userDataFolder: Path.Combine(AppFolders.UserData, "dashboard"));
+            if (_closed)
+            {
+                return;
+            }
+
             await _browser.EnsureCoreWebView2Async(environment);
+            if (_closed || _browser.CoreWebView2 is null)
+            {
+                return;
+            }
+
             _browser.CoreWebView2.NavigationCompleted += (_, args) => _firstNavigation.TrySetResult(args.IsSuccess);
             _browser.CoreWebView2.Navigate(_address.AbsoluteUri);
         }
-        catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or InvalidOperationException or IOException
-            or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is ObjectDisposedException or NullReferenceException && _closed)
         {
+            _firstNavigation.TrySetResult(false);
+        }
+        catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or InvalidOperationException or IOException
+            or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or ObjectDisposedException)
+        {
+            _firstNavigation.TrySetResult(false);
+            if (_closed)
+            {
+                return;
+            }
+
             // Windows 11 brings the WebView2 runtime along; on Windows 10 it may be missing.
             System.Windows.MessageBox.Show(
                 Loc.Format("Dashboard_Failed", ex.Message), Loc.Get("Dashboard_Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
-            _firstNavigation.TrySetResult(false);
             Close();
         }
     }
