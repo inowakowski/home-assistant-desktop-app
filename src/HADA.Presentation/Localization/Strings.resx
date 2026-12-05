@@ -36,7 +36,7 @@
   <data name="Update_Open" xml:space="preserve"><value>What is new</value></data>
   <data name="Update_Install" xml:space="preserve"><value>Download and install</value></data>
   <data name="Update_DetailElevated" xml:space="preserve"><value>To install it, use the HADA window opened from the tray icon, not this administrator window.</value></data>
-  <data name="Update_DetailPortable" xml:space="preserve"><value>This is a portable copy: download the portable ZIP of the new version, exit HADA, and replace the service, tray and app folders. Keep the data folder; it holds your settings.</value></data>
+  <data name="Update_DetailPortable" xml:space="preserve"><value>This is a portable copy: download the portable ZIP of the new version, exit HADA, and replace the service, tray, app and matter folders. Keep the data folder; it holds your settings.</value></data>
   <data name="Update_DetailLinux" xml:space="preserve"><value>HADA does not update itself on Linux. Download the new package from the release page and install it as you did this one: replace the AppImage file, or update the .deb or .rpm with your package manager. Your settings are kept.</value></data>
   <data name="Update_DetailMac" xml:space="preserve"><value>HADA does not update itself on macOS. Download the new disk image from the release page, open it and drag HADA over the old one in Applications. Your settings are kept.</value></data>
   <data name="Update_Downloading" xml:space="preserve"><value>Downloading… {0:0} %</value></data>
@@ -60,8 +60,15 @@
   <data name="Preferences_Personal" xml:space="preserve"><value>For you</value></data>
   <data name="Preferences_PersonalDetail" xml:space="preserve"><value>These apply to your account only, take effect at once and need no administrator rights.</value></data>
   <data name="Preferences_PersonalElevated" xml:space="preserve"><value>This administrator window runs under an account other than yours, so changes made here would apply to that account. Change these settings in the HADA window opened from the tray icon.</value></data>
-  <data name="Preferences_NewWindow" xml:space="preserve"><value>New window (preview)</value></data>
-  <data name="Preferences_NewWindowDetail" xml:space="preserve"><value>The tray icon opens this window. Turn it off to have it open the previous one. This window is still at hand as "HADA (new window, preview)" in the Start menu, or as "New window (preview).cmd" in a portable copy.</value></data>
+  <data name="Preferences_Shortcuts" xml:space="preserve"><value>Keyboard shortcuts</value></data>
+  <data name="Preferences_ShortcutsDetail" xml:space="preserve"><value>Global shortcuts that open HADA or each Home Assistant dashboard from any app. Also shown next to each entry in the tray icon's menu. Include Ctrl, Alt or Win, e.g. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutsDetailLinux" xml:space="preserve"><value>Global shortcuts that open HADA or each Home Assistant dashboard in an X11 session, also shown in the tray icon's menu (Wayland does not let apps listen for global shortcuts). Include Ctrl, Alt or Win, e.g. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutOpenWindow" xml:space="preserve"><value>Open HADA</value></data>
+  <data name="Preferences_ShortcutOpenDashboard" xml:space="preserve"><value>Open Home Assistant dashboard</value></data>
+  <data name="Preferences_ShortcutOpenDashboardNamed" xml:space="preserve"><value>Open dashboard: {0}</value></data>
+  <data name="Preferences_ShortcutClear" xml:space="preserve"><value>Clear shortcut</value></data>
+  <data name="Preferences_ShortcutInvalid" xml:space="preserve"><value>Include Ctrl, Alt or Win and a key, e.g. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutDuplicate" xml:space="preserve"><value>This shortcut is already used by another action.</value></data>
   <data name="Preferences_Language" xml:space="preserve"><value>Language</value></data>
   <data name="Preferences_LanguageDetail" xml:space="preserve"><value>Of this window and the tray icon's menu.</value></data>
   <data name="Preferences_LanguageRestart" xml:space="preserve"><value>The window shows the new language when it is opened again; the tray icon's menu after the tray app is restarted.</value></data>
@@ -218,6 +225,10 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes and Wind
   <data name="Custom_ValueLaunchButton" xml:space="preserve"><value>Program, document or address to open</value></data>
   <data name="Custom_ValueDevice" xml:space="preserve"><value>Device ID, or a part of it</value></data>
   <data name="Custom_DevicePicker" xml:space="preserve"><value>Or pick a connected USB device</value></data>
+  <data name="Custom_AppPicker" xml:space="preserve"><value>Or pick an installed app</value></data>
+  <data name="Custom_ProcessPicker" xml:space="preserve"><value>Or pick a running or installed app</value></data>
+  <data name="Custom_BrowseApp" xml:space="preserve"><value>Browse for a program…</value></data>
+  <data name="Custom_AppRunningTag" xml:space="preserve"><value>running</value></data>
   <data name="Custom_ValueText" xml:space="preserve"><value>Value</value></data>
   <data name="Custom_ValueProcess" xml:space="preserve"><value>Process name (without .exe)</value></data>
   <data name="Custom_ValuePowerShell" xml:space="preserve"><value>Command – its output becomes the value</value></data>
@@ -628,14 +639,21 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes and Wind
 <data name="Matter_PairScan" xml:space="preserve"><value>In the app, choose to add a Matter device and scan this code.</value></data>
 <data name="Matter_PairType" xml:space="preserve"><value>Or type in this number:</value></data>
 <data name="Matter_PairCopy" xml:space="preserve"><value>Copy</value></data>
+<data name="Matter_PairCopied" xml:space="preserve"><value>Copied</value></data>
 <data name="Matter_PairLocked" xml:space="preserve"><value>The code is shown in the administrator window only. Use &quot;Unlock editing&quot; at the top.</value></data>
 <data name="Matter_PairingUntil" xml:space="preserve"><value>Can be added until {0}.</value></data>
+<data name="Matter_PairingRemaining" xml:space="preserve"><value>Open for {0} min (until {1}).</value></data>
+<data name="Matter_PairingLessThanMinute" xml:space="preserve"><value>Open for less than a minute (until {0}).</value></data>
 <data name="Matter_AppsTitle" xml:space="preserve"><value>Apps this computer is in</value></data>
 <data name="Matter_NoApps" xml:space="preserve"><value>None yet.</value></data>
 <data name="Matter_Remove" xml:space="preserve"><value>Remove</value></data>
 <data name="Matter_RemoveConfirm" xml:space="preserve"><value>The app loses this computer and everything set up with it there.</value></data>
 <data name="Matter_RemoveYes" xml:space="preserve"><value>Remove it</value></data>
 <data name="Matter_Cancel" xml:space="preserve"><value>Cancel</value></data>
+<data name="Matter_Reset" xml:space="preserve"><value>Reset Matter</value></data>
+<data name="Matter_ResetHint" xml:space="preserve"><value>Removes every app and makes new pairing codes.</value></data>
+<data name="Matter_ResetConfirm" xml:space="preserve"><value>Every app loses this computer and everything set up with it there, and the pairing codes change.</value></data>
+<data name="Matter_ResetYes" xml:space="preserve"><value>Reset it</value></data>
 <data name="Matter_UnknownApp" xml:space="preserve"><value>App {0}</value></data>
 <data name="Matter_ShareTitle" xml:space="preserve"><value>What is shared</value></data>
 <data name="Matter_ShareHint" xml:space="preserve"><value>Only what is switched on under Entities can be shared. Everyone who uses the app in your home can press what is shared.</value></data>
@@ -648,7 +666,7 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes and Wind
 <data name="Matter_VolumeAsDimmer" xml:space="preserve"><value>Volume as a dimmable plug</value></data>
 <data name="Matter_VolumeAsDimmerHint" xml:space="preserve"><value>Alexa does not show speakers of this kind. Google Home, SmartThings and Home Assistant do, so leave it off for them.</value></data>
 <data name="Matter_WhereTitle" xml:space="preserve"><value>What will not be seen in which app</value></data>
-<data name="Matter_WhereHint" xml:space="preserve"><value>Matter knows things found in a home, such as plugs and sensors, and not what a computer has. What has no counterpart there cannot be shown by any app. The lists follow what the makers of the apps say they support, and may change.</value></data>
+<data name="Matter_WhereHint" xml:space="preserve"><value>Matter knows things found in a home, such as plugs and sensors, and not what a computer has. What has no counterpart there cannot be shown by any app. You can also uncheck individual entities in the table below. The lists follow what the makers of the apps say they support, and may change.</value></data>
 <data name="Matter_Summary" xml:space="preserve"><value>Shared: {0} of {1} entities that are switched on.</value></data>
 <data name="Matter_Missing" xml:space="preserve"><value>does not show {0}: {1}.</value></data>
 <data name="Matter_MissingNothing" xml:space="preserve"><value>shows everything.</value></data>
@@ -666,6 +684,7 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes and Wind
 <data name="Matter_Kind_None" xml:space="preserve"><value>No counterpart in Matter</value></data>
 <data name="Matter_Kind_Outlet" xml:space="preserve"><value>Plug, on and off</value></data>
 <data name="Matter_Kind_Button" xml:space="preserve"><value>Plug that switches off by itself</value></data>
+<data name="Matter_Kind_Light" xml:space="preserve"><value>Dimmable light</value></data>
 <data name="Matter_Kind_Dimmer" xml:space="preserve"><value>Dimmable plug</value></data>
 <data name="Matter_Kind_Speaker" xml:space="preserve"><value>Speaker</value></data>
 <data name="Matter_Kind_Contact" xml:space="preserve"><value>Contact sensor: open while it is on</value></data>
@@ -674,6 +693,7 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes and Wind
 <data name="Matter_Kind_Humidity" xml:space="preserve"><value>Humidity sensor</value></data>
 <data name="Matter_Kind_Illuminance" xml:space="preserve"><value>Light sensor</value></data>
 <data name="Matter_Kind_Pressure" xml:space="preserve"><value>Pressure sensor</value></data>
+<data name="Matter_Kind_Battery" xml:space="preserve"><value>Battery</value></data>
 <data name="Matter_Kind_Press" xml:space="preserve"><value>Button, for automations</value></data>
 <data name="Matter_DeviceName" xml:space="preserve"><value>Name in the apps</value></data>
 <data name="Matter_Network" xml:space="preserve"><value>Network</value></data>
@@ -690,7 +710,7 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes and Wind
 <data name="Issue_matter_port_denied" xml:space="preserve"><value>The system does not let HADA use the port of Matter. Choose another one in the Matter settings.</value></data>
 <data name="Issue_matter_not_paired" xml:space="preserve"><value>Add this computer to an app to use it.</value></data>
 <data name="Issue_matter_failed" xml:space="preserve"><value>The part that speaks Matter ended by itself. HADA starts it again; the Logs page says what happened.</value></data>
-<data name="Validation_MatterName" xml:space="preserve"><value>The name in the apps can be at most {0} characters long.</value></data>
+<data name="Validation_MatterName" xml:space="preserve"><value>The name in the apps can be at most {0} bytes long in UTF-8 (letters with accents count as two).</value></data>
 <data name="Validation_MatterPort" xml:space="preserve"><value>The port of Matter must be between 1024 and 65535.</value></data>
 <data name="Reach_Matter" xml:space="preserve"><value>has no counterpart for {0}, so no app shows them. What each app shows is under Connections → Matter.</value></data>
 <data name="Issue_matter_public_network" xml:space="preserve"><value>Windows has this network marked as public, and its firewall keeps the apps out. If it is your home network, mark it as private: Settings → Network &amp; internet → Wi-Fi or Ethernet → the network → Private network.</value></data>

@@ -36,7 +36,7 @@
   <data name="Update_Open" xml:space="preserve"><value>Co nowego</value></data>
   <data name="Update_Install" xml:space="preserve"><value>Pobierz i zainstaluj</value></data>
   <data name="Update_DetailElevated" xml:space="preserve"><value>Aby zainstalować, użyj okna HADA otwartego z ikony w zasobniku, a nie tego okna administratora.</value></data>
-  <data name="Update_DetailPortable" xml:space="preserve"><value>To kopia przenośna: pobierz ZIP portable nowej wersji, zakończ HADA i podmień foldery service, tray oraz app. Zachowaj folder data – są w nim Twoje ustawienia.</value></data>
+  <data name="Update_DetailPortable" xml:space="preserve"><value>To kopia przenośna: pobierz ZIP portable nowej wersji, zakończ HADA i podmień foldery service, tray, app oraz matter. Zachowaj folder data – są w nim Twoje ustawienia.</value></data>
   <data name="Update_DetailLinux" xml:space="preserve"><value>HADA nie aktualizuje się sama w systemie Linux. Pobierz nową paczkę ze strony wydania i zainstaluj ją tak jak poprzednią: podmień plik AppImage albo zaktualizuj .deb lub .rpm menedżerem pakietów. Ustawienia zostaną zachowane.</value></data>
   <data name="Update_DetailMac" xml:space="preserve"><value>HADA nie aktualizuje się sama w systemie macOS. Pobierz nowy obraz dysku ze strony wydania, otwórz go i przeciągnij HADA na starą w folderze Programy. Ustawienia zostaną zachowane.</value></data>
   <data name="Update_Downloading" xml:space="preserve"><value>Pobieranie… {0:0}%</value></data>
@@ -60,8 +60,15 @@
   <data name="Preferences_Personal" xml:space="preserve"><value>Dla Ciebie</value></data>
   <data name="Preferences_PersonalDetail" xml:space="preserve"><value>Dotyczą tylko Twojego konta, działają od razu i nie wymagają uprawnień administratora.</value></data>
   <data name="Preferences_PersonalElevated" xml:space="preserve"><value>To okno administratora działa na innym koncie niż Twoje, więc zmiany wprowadzone tutaj dotyczyłyby tamtego konta. Zmień te ustawienia w oknie HADA otwartym z ikony w zasobniku.</value></data>
-  <data name="Preferences_NewWindow" xml:space="preserve"><value>Nowe okno (preview)</value></data>
-  <data name="Preferences_NewWindowDetail" xml:space="preserve"><value>Ikona w zasobniku otwiera to okno. Wyłącz, by otwierała poprzednie. To okno nadal otworzysz skrótem „HADA (new window, preview)” w menu Start, a w kopii przenośnej plikiem „New window (preview).cmd”.</value></data>
+  <data name="Preferences_Shortcuts" xml:space="preserve"><value>Skróty klawiszowe</value></data>
+  <data name="Preferences_ShortcutsDetail" xml:space="preserve"><value>Globalne skróty otwierające okno HADA lub wybrane pulpity Home Assistant z dowolnej aplikacji. Pokazywane również przy pozycjach w menu ikony w zasobniku. Użyj Ctrl, Alt lub Win, np. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutsDetailLinux" xml:space="preserve"><value>Globalne skróty otwierające okno HADA lub wybrane pulpity Home Assistant w sesji X11, pokazywane również w menu ikony w zasobniku (Wayland nie pozwala aplikacjom nasłuchiwać globalnych skrótów). Użyj Ctrl, Alt lub Win, np. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutOpenWindow" xml:space="preserve"><value>Otwórz HADA</value></data>
+  <data name="Preferences_ShortcutOpenDashboard" xml:space="preserve"><value>Otwórz pulpit Home Assistant</value></data>
+  <data name="Preferences_ShortcutOpenDashboardNamed" xml:space="preserve"><value>Otwórz pulpit: {0}</value></data>
+  <data name="Preferences_ShortcutClear" xml:space="preserve"><value>Wyczyść skrót</value></data>
+  <data name="Preferences_ShortcutInvalid" xml:space="preserve"><value>Podaj Ctrl, Alt lub Win oraz klawisz, np. Ctrl+Alt+H.</value></data>
+  <data name="Preferences_ShortcutDuplicate" xml:space="preserve"><value>Ten skrót jest już przypisany do innej akcji.</value></data>
   <data name="Preferences_Language" xml:space="preserve"><value>Język</value></data>
   <data name="Preferences_LanguageDetail" xml:space="preserve"><value>Tego okna i menu ikony w zasobniku.</value></data>
   <data name="Preferences_LanguageRestart" xml:space="preserve"><value>Okno pokaże nowy język po ponownym otwarciu, a menu ikony w zasobniku po ponownym uruchomieniu aplikacji Tray.</value></data>
@@ -218,6 +225,10 @@ Potrzebne jest środowisko Microsoft Edge WebView2 Runtime, które Windows 11 za
   <data name="Custom_ValueLaunchButton" xml:space="preserve"><value>Program, dokument lub adres do otwarcia</value></data>
   <data name="Custom_ValueDevice" xml:space="preserve"><value>Identyfikator urządzenia lub jego fragment</value></data>
   <data name="Custom_DevicePicker" xml:space="preserve"><value>Albo wybierz podłączone urządzenie USB</value></data>
+  <data name="Custom_AppPicker" xml:space="preserve"><value>Albo wybierz zainstalowaną aplikację</value></data>
+  <data name="Custom_ProcessPicker" xml:space="preserve"><value>Albo wybierz uruchomioną lub zainstalowaną aplikację</value></data>
+  <data name="Custom_BrowseApp" xml:space="preserve"><value>Wybierz plik programu…</value></data>
+  <data name="Custom_AppRunningTag" xml:space="preserve"><value>uruchomiona</value></data>
   <data name="Custom_ValueText" xml:space="preserve"><value>Wartość</value></data>
   <data name="Custom_ValueProcess" xml:space="preserve"><value>Nazwa procesu (bez .exe)</value></data>
   <data name="Custom_ValuePowerShell" xml:space="preserve"><value>Polecenie – jego wynik staje się wartością</value></data>
@@ -628,14 +639,21 @@ Potrzebne jest środowisko Microsoft Edge WebView2 Runtime, które Windows 11 za
 <data name="Matter_PairScan" xml:space="preserve"><value>W aplikacji wybierz dodanie urządzenia Matter i zeskanuj ten kod.</value></data>
 <data name="Matter_PairType" xml:space="preserve"><value>Albo wpisz ten numer:</value></data>
 <data name="Matter_PairCopy" xml:space="preserve"><value>Kopiuj</value></data>
+<data name="Matter_PairCopied" xml:space="preserve"><value>Skopiowano</value></data>
 <data name="Matter_PairLocked" xml:space="preserve"><value>Kod jest widoczny tylko w oknie administratora. Użyj przycisku „Odblokuj edycję” u góry.</value></data>
 <data name="Matter_PairingUntil" xml:space="preserve"><value>Można dodać do {0}.</value></data>
+<data name="Matter_PairingRemaining" xml:space="preserve"><value>Otwarte jeszcze przez {0} min (do {1}).</value></data>
+<data name="Matter_PairingLessThanMinute" xml:space="preserve"><value>Otwarte krócej niż minutę (do {0}).</value></data>
 <data name="Matter_AppsTitle" xml:space="preserve"><value>Aplikacje, w których jest ten komputer</value></data>
 <data name="Matter_NoApps" xml:space="preserve"><value>Jeszcze żadna.</value></data>
 <data name="Matter_Remove" xml:space="preserve"><value>Usuń</value></data>
 <data name="Matter_RemoveConfirm" xml:space="preserve"><value>Aplikacja straci ten komputer i wszystko, co z nim ustawiono.</value></data>
 <data name="Matter_RemoveYes" xml:space="preserve"><value>Usuń</value></data>
 <data name="Matter_Cancel" xml:space="preserve"><value>Anuluj</value></data>
+<data name="Matter_Reset" xml:space="preserve"><value>Resetuj Matter</value></data>
+<data name="Matter_ResetHint" xml:space="preserve"><value>Usuwa wszystkie aplikacje i tworzy nowe kody parowania.</value></data>
+<data name="Matter_ResetConfirm" xml:space="preserve"><value>Wszystkie aplikacje stracą ten komputer i wszystko, co z nim ustawiono, a kody parowania się zmienią.</value></data>
+<data name="Matter_ResetYes" xml:space="preserve"><value>Resetuj</value></data>
 <data name="Matter_UnknownApp" xml:space="preserve"><value>Aplikacja {0}</value></data>
 <data name="Matter_ShareTitle" xml:space="preserve"><value>Co jest udostępniane</value></data>
 <data name="Matter_ShareHint" xml:space="preserve"><value>Udostępnić można tylko to, co jest włączone na stronie Encje. Tego, co udostępnisz, może użyć każdy, kto ma tę aplikację w Twoim domu.</value></data>
@@ -648,7 +666,7 @@ Potrzebne jest środowisko Microsoft Edge WebView2 Runtime, które Windows 11 za
 <data name="Matter_VolumeAsDimmer" xml:space="preserve"><value>Głośność jako ściemniane gniazdko</value></data>
 <data name="Matter_VolumeAsDimmerHint" xml:space="preserve"><value>Alexa nie pokazuje głośników tego rodzaju. Google Home, SmartThings i Home Assistant je pokazują, więc dla nich zostaw wyłączone.</value></data>
 <data name="Matter_WhereTitle" xml:space="preserve"><value>Czego w której aplikacji nie będzie widać</value></data>
-<data name="Matter_WhereHint" xml:space="preserve"><value>Matter zna rzeczy spotykane w domu, takie jak gniazdka i czujniki, a nie to, co ma komputer. Tego, co nie ma tam odpowiednika, nie pokaże żadna aplikacja. Listy są oparte na tym, co podają twórcy aplikacji, i mogą się zmieniać.</value></data>
+<data name="Matter_WhereHint" xml:space="preserve"><value>Matter zna rzeczy spotykane w domu, takie jak gniazdka i czujniki, a nie to, co ma komputer. Tego, co nie ma tam odpowiednika, nie pokaże żadna aplikacja. Pojedyncze encje można też odznaczyć w tabeli poniżej. Listy są oparte na tym, co podają twórcy aplikacji, i mogą się zmieniać.</value></data>
 <data name="Matter_Summary" xml:space="preserve"><value>Udostępniane: {0} z {1} włączonych encji.</value></data>
 <data name="Matter_Missing" xml:space="preserve"><value>nie pokaże {0}: {1}.</value></data>
 <data name="Matter_MissingNothing" xml:space="preserve"><value>pokaże wszystko.</value></data>
@@ -666,6 +684,7 @@ Potrzebne jest środowisko Microsoft Edge WebView2 Runtime, które Windows 11 za
 <data name="Matter_Kind_None" xml:space="preserve"><value>Brak odpowiednika w Matter</value></data>
 <data name="Matter_Kind_Outlet" xml:space="preserve"><value>Gniazdko, włączone i wyłączone</value></data>
 <data name="Matter_Kind_Button" xml:space="preserve"><value>Gniazdko, które samo się wyłącza</value></data>
+<data name="Matter_Kind_Light" xml:space="preserve"><value>Ściemniane światło</value></data>
 <data name="Matter_Kind_Dimmer" xml:space="preserve"><value>Ściemniane gniazdko</value></data>
 <data name="Matter_Kind_Speaker" xml:space="preserve"><value>Głośnik</value></data>
 <data name="Matter_Kind_Contact" xml:space="preserve"><value>Czujnik otwarcia: otwarty, gdy włączone</value></data>
@@ -674,6 +693,7 @@ Potrzebne jest środowisko Microsoft Edge WebView2 Runtime, które Windows 11 za
 <data name="Matter_Kind_Humidity" xml:space="preserve"><value>Czujnik wilgotności</value></data>
 <data name="Matter_Kind_Illuminance" xml:space="preserve"><value>Czujnik światła</value></data>
 <data name="Matter_Kind_Pressure" xml:space="preserve"><value>Czujnik ciśnienia</value></data>
+<data name="Matter_Kind_Battery" xml:space="preserve"><value>Bateria</value></data>
 <data name="Matter_Kind_Press" xml:space="preserve"><value>Przycisk, do automatyzacji</value></data>
 <data name="Matter_DeviceName" xml:space="preserve"><value>Nazwa w aplikacjach</value></data>
 <data name="Matter_Network" xml:space="preserve"><value>Sieć</value></data>
@@ -690,7 +710,7 @@ Potrzebne jest środowisko Microsoft Edge WebView2 Runtime, które Windows 11 za
 <data name="Issue_matter_port_denied" xml:space="preserve"><value>System nie pozwala HADA użyć portu Matter. Wybierz inny port w ustawieniach Matter.</value></data>
 <data name="Issue_matter_not_paired" xml:space="preserve"><value>Dodaj ten komputer do aplikacji, żeby z niego korzystać.</value></data>
 <data name="Issue_matter_failed" xml:space="preserve"><value>Część obsługująca Matter zakończyła działanie. HADA uruchomi ją ponownie; strona Logi mówi, co się stało.</value></data>
-<data name="Validation_MatterName" xml:space="preserve"><value>Nazwa w aplikacjach może mieć najwyżej {0} znaki.</value></data>
+<data name="Validation_MatterName" xml:space="preserve"><value>Nazwa w aplikacjach może mieć najwyżej {0} bajty w UTF-8 (polskie litery liczą się podwójnie).</value></data>
 <data name="Validation_MatterPort" xml:space="preserve"><value>Port Matter musi być liczbą od 1024 do 65535.</value></data>
 <data name="Reach_Matter" xml:space="preserve"><value>nie ma odpowiednika dla: {0}, więc nie pokaże ich żadna aplikacja. Co pokazuje która aplikacja, jest w Połączenia → Matter.</value></data>
 <data name="Issue_matter_public_network" xml:space="preserve"><value>Windows ma tę sieć oznaczoną jako publiczną i jego zapora nie wpuszcza aplikacji. Jeśli to Twoja sieć domowa, oznacz ją jako prywatną: Ustawienia → Sieć i internet → Wi-Fi albo Ethernet → ta sieć → Sieć prywatna.</value></data>

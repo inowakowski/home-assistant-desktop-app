@@ -486,3 +486,6 @@ $RECYCLE.BIN/
 
 # The built website (scripts/build_site.py)
 /dist/
+
+# Local AI agent worktrees and launch config
+.claude/

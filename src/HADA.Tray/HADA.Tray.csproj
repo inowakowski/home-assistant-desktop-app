@@ -31,7 +31,6 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.12" />
     <!-- The browser control of the dashboard window; the browser itself is the WebView2 runtime that Windows brings along. -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3351.48" />
-    <PackageReference Include="WPF-UI" Version="4.3.0" />
   </ItemGroup>
 
   <ItemGroup>

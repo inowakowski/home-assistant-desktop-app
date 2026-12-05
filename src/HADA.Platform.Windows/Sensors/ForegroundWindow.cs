@@ -35,14 +35,19 @@ public static class ForegroundWindow
 
     private static string? TryGetProcessName(uint processId)
     {
+        if (processId == 0)
+        {
+            return null;
+        }
+
         try
         {
             using var process = Process.GetProcessById((int)processId);
             return process.ProcessName;
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            // The process exited between the two calls.
+            // The process exited between the two calls, or cannot be opened.
             return null;
         }
     }

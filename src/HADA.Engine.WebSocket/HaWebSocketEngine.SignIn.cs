@@ -20,9 +20,16 @@ public sealed partial class HaWebSocketEngine
     // Asked for by the connection and by whatever writes states; one of them asks Home Assistant, the other waits.
     private readonly SemaphoreSlim _accessGate = new(1, 1);
     private string? _accessToken;
-    private long _accessTokenUntil;
+    private long _accessTokenUntilUtcTicks;
 
     private bool SignsIn => NullIfEmpty(_options.ClientId) is not null;
+
+    /// <summary>Forgets the cached short-lived access token so the next request exchanges the refresh token anew.</summary>
+    private void InvalidateAccessToken()
+    {
+        Interlocked.Exchange(ref _accessTokenUntilUtcTicks, 0);
+        Volatile.Write(ref _accessToken, null);
+    }
 
     /// <summary>The token to show Home Assistant now.</summary>
     /// <exception cref="HomeAssistantSignInExpiredException">The sign-in is no longer good; trying again does not mend it.</exception>
@@ -36,7 +43,8 @@ public sealed partial class HaWebSocketEngine
         await _accessGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_accessToken is { } current && Stopwatch.GetTimestamp() < Interlocked.Read(ref _accessTokenUntil))
+            if (Volatile.Read(ref _accessToken) is { } current
+                && DateTimeOffset.UtcNow.UtcTicks < Interlocked.Read(ref _accessTokenUntilUtcTicks))
             {
                 return current;
             }
@@ -46,8 +54,8 @@ public sealed partial class HaWebSocketEngine
             var access = await HomeAssistantAuth.RefreshAsync(_http, _baseUrl!, _options.ClientId!, _options.AccessToken!, cancellationToken)
                 .ConfigureAwait(false);
             var usable = access.ExpiresIn > AccessTokenMargin + AccessTokenMargin ? access.ExpiresIn - AccessTokenMargin : access.ExpiresIn / 2;
-            _accessToken = access.AccessToken;
-            Interlocked.Exchange(ref _accessTokenUntil, Stopwatch.GetTimestamp() + (long)(usable.TotalSeconds * Stopwatch.Frequency));
+            Volatile.Write(ref _accessToken, access.AccessToken);
+            Interlocked.Exchange(ref _accessTokenUntilUtcTicks, DateTimeOffset.UtcNow.Add(usable).UtcTicks);
             return access.AccessToken;
         }
         finally
@@ -65,7 +73,8 @@ public sealed partial class HaWebSocketEngine
         }
 
         await EnsureEncryptedOrLocalAsync(baseUrl, options.AllowUnencrypted, cancellationToken).ConfigureAwait(false);
-        using var http = new HttpClient { Timeout = HandshakeTimeout };
+        using var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
+        using var http = new HttpClient(handler) { Timeout = HandshakeTimeout };
         return (await HomeAssistantAuth.RefreshAsync(http, baseUrl, options.ClientId, options.AccessToken!, cancellationToken).ConfigureAwait(false))
             .AccessToken;
     }

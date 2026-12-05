@@ -4,7 +4,7 @@
 
 Matter to wspólny standard inteligentnego domu. Dzięki niemu HADA udostępnia komputer **bezpośrednio** aplikacjom, które go obsługują, na przykład Google Home. Home Assistant nie jest do tego potrzebny, a połączenia z Home Assistant zostają bez zmian; można używać obu naraz.
 
-Matter jest wyłączony, dopóki go nie włączysz na stronie **Połączenia**, w części **Bez Home Assistant**.
+Matter jest wyłączony, dopóki go nie włączysz na stronie **Połączenia**, w części **Bez Home Assistant**. Matter jest dostępny w nowym oknie HADA; jeśli przełączyłeś się z powrotem na starsze okno Windows, wróć do nowego, żeby go skonfigurować.
 
 ## Co jest potrzebne { #what-you-need }
 
@@ -51,13 +51,14 @@ Matter zna rzeczy spotykane w domu, takie jak gniazdka, lampy i czujniki. To, co
 | Przyciski (blokada, multimedia, …) | Gniazdko, które samo się wyłącza | Tak | Tak | Tak | Tak | Tak |
 | Głośność | Głośnik | Tak | **Nie** | Niepewne | Tak | Tak |
 | Głośność udostępniona *jako ściemniane gniazdko* | Ściemniane gniazdko | Tak | Tak | Niepewne | Tak | Tak |
-| Jasność ekranu | Ściemniane gniazdko | Tak | Tak | Niepewne | Tak | Tak |
+| Jasność ekranu | Ściemniane światło | Tak | Tak | Tak | Tak | Tak |
 | Czujniki dwustanowe (pokrywa, kamera w użyciu, …) | Czujnik otwarcia, otwarty, gdy włączone | Tak | Tak | Tak | Tak | Tak |
 | Użytkownik aktywny | Czujnik obecności | Tak | Tak | Tak | Tak | Tak |
+| Poziom baterii | Bateria (PowerSource) | Niepewne | **Nie** | Niepewne | Niepewne | Tak |
 | Własne sensory w °C lub °F | Czujnik temperatury | Tak | Tak | Tak | Tak | Tak |
 | Własne sensory w lx | Czujnik światła | Tak | Niepewne | Tak | Tak | Tak |
 | Szybkie akcje | Przycisk, do automatyzacji | **Nie** | Tak | Niepewne | Tak | Tak |
-| Procesor, pamięć, GPU, dyski, sieć, poziom baterii | – | **Nie** | **Nie** | **Nie** | **Nie** | **Nie** |
+| Procesor, pamięć, GPU, dyski, sieć | – | **Nie** | **Nie** | **Nie** | **Nie** | **Nie** |
 | Aktywne okno, zalogowany użytkownik, co jest odtwarzane, inne teksty | – | **Nie** | **Nie** | **Nie** | **Nie** | **Nie** |
 | Powiadomienia, odtwarzacz jako jedna encja | – | **Nie** | **Nie** | **Nie** | **Nie** | **Nie** |
 
@@ -73,7 +74,7 @@ Wersja 1.15.3 pokazywała numer każdego urządzenia w Matter w nadziei, że Sma
 
 ## Co jest udostępniane { #what-is-shared }
 
-Udostępnić można tylko to, co jest włączone na stronie **Encje**. Z tego **Co jest udostępniane** na stronie Matter wybiera według rodzaju: przełączniki i suwaki, sensory, przyciski, szybkie akcje.
+Udostępnić można tylko to, co jest włączone na stronie **Encje**. Z tego **Co jest udostępniane** na stronie Matter wybiera według rodzaju: przełączniki i suwaki, sensory, przyciski, szybkie akcje. Żeby wyłączyć pojedynczą encję bez wyłączania całej grupy, odznacz ją w tabeli **Encja po encji** poniżej.
 
 **Uśpienie, hibernacja, wyłączenie, ponowne uruchomienie i wylogowanie** mają tam osobny przełącznik, wyłączony, dopóki go nie włączysz, nawet jeśli są włączone dla Home Assistant: tego, co udostępnisz, może użyć każdy, kto ma tę aplikację w Twoim domu, także głosem.
 
@@ -85,6 +86,7 @@ Udostępnić można tylko to, co jest włączone na stronie **Encje**. Z tego **
 - **Komputer ogłasza się tylko w jednej sieci**, tej, przez którą łączy się z internetem, a w VPN tylko wtedy, gdy go wybierzesz. W części **Zaawansowane** można wybrać inną.
 - **Encje, których chwilowo nie ma**, na przykład te z aplikacji Tray, zanim ktoś się zaloguje, zostają w aplikacji jako offline, żeby nie zapomniała ich nazw i pokoi.
 - **Usunięcie komputera** z aplikacji: w niej samej albo w HADA, w części **Aplikacje, w których jest ten komputer**. Aplikacja straci go razem ze wszystkim, co z nim ustawiono.
+- **Zaczęcie od nowa:** **Resetuj Matter** w części **Aplikacje, w których jest ten komputer** usuwa wszystkie aplikacje, czyści zapisany stan Matter i tworzy nowe kody parowania.
 - **Nie dodawaj go tą drogą do Home Assistant**, jeśli jest już z nim połączony: wszystko byłoby tam dwa razy, a do tego mniej. MQTT i integracja HADA przenoszą wszystko; patrz [Którą drogę połączenia wybrać](choosing.md).
 - **Zajmuje miejsce:** program obsługujący Matter to około 85 MB na dysku i około 90 MB pamięci, a działa tylko wtedy, gdy Matter jest włączony.
 

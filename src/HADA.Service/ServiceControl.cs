@@ -204,6 +204,7 @@ public sealed partial class ServiceControl(
             MatterAction.OpenPairing => await matter.OpenPairingAsync(cancellationToken).ConfigureAwait(false),
             MatterAction.ClosePairing => await matter.ClosePairingAsync(cancellationToken).ConfigureAwait(false),
             MatterAction.RemoveApp when app is { } index => await matter.RemoveAppAsync(index, cancellationToken).ConfigureAwait(false),
+            MatterAction.Reset => await matter.ResetAsync(cancellationToken).ConfigureAwait(false),
             _ => false,
         };
         LogMatterAction(logger, action, done);
@@ -305,9 +306,9 @@ public sealed partial class ServiceControl(
             return "The Matter port must be between 1024 and 65535.";
         }
 
-        if (matter.DeviceName is null || matter.DeviceName.Trim().Length > MatterSettings.MaxNameLength || matter.DeviceName.Any(char.IsControl))
+        if (matter.DeviceName is null || !MatterDevices.FitsName(matter.DeviceName.Trim()) || matter.DeviceName.Any(char.IsControl))
         {
-            return $"The computer's name for Matter must be at most {MatterSettings.MaxNameLength} characters long.";
+            return $"The computer's name for Matter must be at most {MatterSettings.MaxNameLength} UTF-8 bytes long.";
         }
 
         if (matter.NetworkInterface is null || matter.NetworkInterface.Length > MaxTextLength)
@@ -315,11 +316,31 @@ public sealed partial class ServiceControl(
             return $"Text settings must be at most {MaxTextLength} characters long.";
         }
 
-        return matter.Sharing is null || !Enum.IsDefined(matter.Sharing.Volume) ? "What is shared through Matter is missing." : null;
+        if (matter.Sharing is null || !Enum.IsDefined(matter.Sharing.Volume))
+        {
+            return "What is shared through Matter is missing.";
+        }
+
+        if (matter.Sharing.ExcludedEntities is null || matter.Sharing.ExcludedEntities.Count > MaxDisabledEntities)
+        {
+            return "Too many entities are excluded from Matter.";
+        }
+
+        return matter.Sharing.ExcludedEntities.Any(id => id is null || id.Length > MaxTextLength)
+            ? $"Text settings must be at most {MaxTextLength} characters long."
+            : null;
     }
 
     private static MatterSettings Normalize(MatterSettings matter) =>
-        matter with { DeviceName = matter.DeviceName.Trim(), NetworkInterface = matter.NetworkInterface.Trim() };
+        matter with
+        {
+            DeviceName = matter.DeviceName.Trim(),
+            NetworkInterface = matter.NetworkInterface.Trim(),
+            Sharing = matter.Sharing with
+            {
+                ExcludedEntities = [.. matter.Sharing.ExcludedEntities.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
+            },
+        };
 
     private MatterSettings CurrentMatter()
     {

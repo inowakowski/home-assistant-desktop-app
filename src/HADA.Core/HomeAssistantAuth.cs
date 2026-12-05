@@ -144,8 +144,9 @@ public static class HomeAssistantAuth
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(baseUrl);
+        var baseWithSlash = baseUrl.AbsoluteUri.EndsWith('/') ? baseUrl : new Uri(baseUrl.AbsoluteUri + "/");
         using var content = new FormUrlEncodedContent(form);
-        using var response = await http.PostAsync(new Uri(baseUrl, TokenPath), content, cancellationToken).ConfigureAwait(false);
+        using var response = await http.PostAsync(new Uri(baseWithSlash, TokenPath), content, cancellationToken).ConfigureAwait(false);
         var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
         {

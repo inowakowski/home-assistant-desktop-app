@@ -19,6 +19,8 @@ const { LevelControlClient } = await import("@matter/main/behaviors/level-contro
 const { OccupancySensingClient } = await import("@matter/main/behaviors/occupancy-sensing");
 const { OnOffClient } = await import("@matter/main/behaviors/on-off");
 const { OperationalCredentialsClient } = await import("@matter/main/behaviors/operational-credentials");
+const { PowerSourceClient } = await import("@matter/main/behaviors/power-source");
+const { PowerSource } = await import("@matter/main/clusters/power-source");
 const { PressureMeasurementClient } = await import("@matter/main/behaviors/pressure-measurement");
 const { RelativeHumidityMeasurementClient } = await import("@matter/main/behaviors/relative-humidity-measurement");
 const { AdministratorCommissioningClient } = await import("@matter/main/behaviors/administrator-commissioning");
@@ -124,13 +126,15 @@ class Bridge {
 const entities = [
     { id: "audio_mute", kind: "outlet", name: "Mute", state: { on: true } },
     { id: "volume_level", kind: "speaker", name: "Volume", state: { on: true, level: 0.4 } },
-    { id: "screen_brightness", kind: "dimmer", name: "Brightness", state: { level: 0.5 } },
+    { id: "desk_dimmer", kind: "dimmer", name: "Dimmer", state: { level: 0.25 } },
+    { id: "screen_brightness", kind: "light", name: "Brightness", state: { level: 0.5 } },
     { id: "lid_open", kind: "contact", name: "Lid", state: { on: true } },
     { id: "user_active", kind: "occupancy", name: "User active", state: { on: true } },
     { id: "room", kind: "temperature", name: "Room", state: { value: 21.5 } },
     { id: "damp", kind: "humidity", name: "Humidity", state: { value: 41.5 } },
     { id: "light", kind: "illuminance", name: "Light", state: { value: 100 } },
     { id: "air", kind: "pressure", name: "Air", state: { value: 1013.2 } },
+    { id: "battery", kind: "battery", name: "Battery", state: { value: 75, charging: true } },
     { id: "quick_action_1", kind: "press", name: "Quick action" },
     { id: "lock_screen", kind: "button", name: "Lock" },
     { id: "unknown_yet", kind: "temperature", name: "Not known yet", reachable: false },
@@ -222,8 +226,9 @@ test("shows each entity as the kind of device it is, in its state", () => {
         entities.map(({ id }) => [id, numberOf(id).stateOf(DescriptorClient).deviceTypeList.map(type => type.deviceType)]));
     const bridged = 0x13;
     const expected = {
-        audio_mute: 0x10a, volume_level: 0x22, screen_brightness: 0x10b, lid_open: 0x15, user_active: 0x107, room: 0x302,
-        damp: 0x307, light: 0x106, air: 0x305, quick_action_1: 0xf, lock_screen: 0x10a, unknown_yet: 0x302,
+        audio_mute: 0x10a, volume_level: 0x22, desk_dimmer: 0x10b, screen_brightness: 0x101, lid_open: 0x15,
+        user_active: 0x107, room: 0x302, damp: 0x307, light: 0x106, air: 0x305, battery: 0x11,
+        quick_action_1: 0xf, lock_screen: 0x10a, unknown_yet: 0x302,
     };
     for (const [id, type] of Object.entries(expected)) {
         assert.deepEqual([...types[id]].sort((a, b) => a - b), [type, bridged].sort((a, b) => a - b), id);
@@ -232,6 +237,7 @@ test("shows each entity as the kind of device it is, in its state", () => {
     assert.equal(numberOf("audio_mute").stateOf(OnOffClient).onOff, true);
     assert.equal(numberOf("lock_screen").stateOf(OnOffClient).onOff, false);
     assert.equal(numberOf("volume_level").stateOf(LevelControlClient).currentLevel, 102);
+    assert.equal(numberOf("desk_dimmer").stateOf(LevelControlClient).currentLevel, 64);
     assert.equal(numberOf("screen_brightness").stateOf(LevelControlClient).currentLevel, 127);
     assert.equal(numberOf("lid_open").stateOf(BooleanStateClient).stateValue, false);
     assert.equal(numberOf("user_active").stateOf(OccupancySensingClient).occupancy.occupied, true);
@@ -239,6 +245,13 @@ test("shows each entity as the kind of device it is, in its state", () => {
     assert.equal(numberOf("damp").stateOf(RelativeHumidityMeasurementClient).measuredValue, 4150);
     assert.equal(numberOf("light").stateOf(IlluminanceMeasurementClient).measuredValue, 20001);
     assert.equal(numberOf("air").stateOf(PressureMeasurementClient).measuredValue, 1013);
+    const power = numberOf("battery").stateOf(PowerSourceClient);
+    assert.equal(power.status, PowerSource.PowerSourceStatus.Active);
+    assert.equal(power.batPercentRemaining, 150);
+    assert.equal(power.batChargeLevel, PowerSource.BatChargeLevel.Ok);
+    assert.equal(power.batChargeState, PowerSource.BatChargeState.IsCharging);
+    assert.equal(power.batReplaceability, PowerSource.BatReplaceability.NotReplaceable);
+    assert.equal(power.batReplacementNeeded, false);
     assert.equal(numberOf("unknown_yet").stateOf(TemperatureMeasurementClient).measuredValue, null);
 });
 
@@ -256,9 +269,15 @@ test("reports what the controller asks for", async () => {
     await numberOf("volume_level").commandsOf(OnOffClient).off();
     assert.equal((await command("volume_level", "on")).on, false);
 
+    await numberOf("desk_dimmer").commandsOf(LevelControlClient).moveToLevelWithOnOff(
+        { level: 127, transitionTime: 0, optionsMask: {}, optionsOverride: {} });
+    assert.ok(Math.abs((await command("desk_dimmer", "level")).level - 0.5) < 0.01);
+
     await numberOf("screen_brightness").commandsOf(LevelControlClient).moveToLevelWithOnOff(
         { level: 51, transitionTime: 0, optionsMask: {}, optionsOverride: {} });
     assert.ok(Math.abs((await command("screen_brightness", "level")).level - 0.2) < 0.01);
+    await numberOf("screen_brightness").commandsOf(OnOffClient).off();
+    assert.equal((await command("screen_brightness", "on")).on, false);
 });
 
 test("a press of a button is reported once, and the button goes off by itself", async () => {
@@ -266,9 +285,26 @@ test("a press of a button is reported once, and the button goes off by itself", 
     const button = numberOf("lock_screen");
     const shown = [];
     button.eventsOf(OnOffClient).onOff$Changed.on(on => void shown.push(on));
+    await button.commandsOf(OnOffClient).off();
+    await wait(200);
+    assert.deepEqual(bridge.messages.filter(message => message.type === "command"), []);
+
     await button.commandsOf(OnOffClient).on();
     assert.equal((await command("lock_screen", "on")).on, true);
     await until(() => shown.at(-1) === false, "the button to go off");
+    await wait(300);
+    assert.deepEqual(bridge.messages.filter(message => message.type === "command"), []);
+});
+
+test("rapid button presses within the on window are each reported, then the button goes off", async () => {
+    clearCommands();
+    const button = numberOf("lock_screen");
+    await button.commandsOf(OnOffClient).on();
+    assert.equal((await command("lock_screen", "on")).on, true);
+    await wait(150);
+    await button.commandsOf(OnOffClient).on();
+    assert.equal((await command("lock_screen", "on")).on, true);
+    await until(() => button.stateOf(OnOffClient).onOff === false, "the button to go off after rapid presses");
     await wait(300);
     assert.deepEqual(bridge.messages.filter(message => message.type === "command"), []);
 });
@@ -290,6 +326,63 @@ test("passes the computer's states on to the controller, and does not report the
     await until(() => numberOf("unknown_yet").stateOf(BridgedDeviceBasicInformationClient).reachable === true, "reachable");
     await until(() => numberOf("room").stateOf(BridgedDeviceBasicInformationClient).reachable === false, "unreachable");
     assert.deepEqual(bridge.messages.filter(message => message.type === "command"), []);
+});
+
+test("updates battery level, charge level, and charge state", async () => {
+    const power = () => numberOf("battery").stateOf(PowerSourceClient);
+
+    bridge.send({ type: "state", id: "battery", state: { value: 15, charging: false } });
+    await until(() =>
+        power().batChargeLevel === PowerSource.BatChargeLevel.Warning &&
+        power().batChargeState === PowerSource.BatChargeState.IsNotCharging &&
+        power().batPercentRemaining === 30, "battery warning");
+
+    bridge.send({ type: "state", id: "battery", state: { value: 8, charging: false } });
+    await until(() =>
+        power().batChargeLevel === PowerSource.BatChargeLevel.Critical &&
+        power().batChargeState === PowerSource.BatChargeState.IsNotCharging &&
+        power().batPercentRemaining === 16, "battery critical");
+
+    bridge.send({ type: "state", id: "battery", state: { value: 100, charging: false } });
+    await until(() =>
+        power().batChargeLevel === PowerSource.BatChargeLevel.Ok &&
+        power().batChargeState === PowerSource.BatChargeState.IsAtFullCharge &&
+        power().batPercentRemaining === 200, "battery full");
+
+    bridge.send({ type: "state", id: "battery", state: { value: null, charging: null } });
+    await until(() =>
+        power().batChargeLevel === PowerSource.BatChargeLevel.Ok &&
+        power().batChargeState === PowerSource.BatChargeState.Unknown &&
+        power().batPercentRemaining === null, "battery unknown");
+
+    bridge.send({ type: "state", id: "battery", state: { value: 75, charging: true } });
+    await until(() =>
+        power().batChargeState === PowerSource.BatChargeState.IsCharging &&
+        power().batPercentRemaining === 150, "battery restored");
+});
+
+test("shortens multi-byte UTF-8 names to 32 bytes without splitting characters", async () => {
+    const utf8 = new TextEncoder();
+    const polish = "Głośność dźwięku w żółtej łodzi";
+    assert.ok(polish.length <= 32 && utf8.encode(polish).length > 32);
+
+    entities.push({ id: "polish_name", kind: "outlet", name: polish, uniqueId: "unique-polish", state: { on: false } });
+    bridge.send({ type: "entity", entity: entities.at(-1) });
+    const endpoint = await until(() => numberOf("polish_name"), "the entity with a multi-byte name");
+    const label = endpoint.stateOf(BridgedDeviceBasicInformationClient).nodeLabel;
+    assert.ok(utf8.encode(label).length <= 32, `nodeLabel '${label}' exceeds 32 UTF-8 bytes`);
+    assert.ok(polish.startsWith(label) && label.length > 0, `unexpected shortened label '${label}'`);
+
+    const withEmoji = "💻 Komputer główny w żółtym pokoju";
+    bridge.send({ type: "entity", entity: { ...entities.at(-1), name: withEmoji } });
+    await until(() => {
+        const updated = endpoint.stateOf(BridgedDeviceBasicInformationClient).nodeLabel;
+        return updated !== label && utf8.encode(updated).length <= 32 && withEmoji.startsWith(updated);
+    }, "updated multi-byte name");
+
+    bridge.send({ type: "remove", id: "polish_name" });
+    await until(() => numberOf("polish_name") === undefined, "the polish entity to go");
+    entities.pop();
 });
 
 test("a quick action is an event for automations to start from", async () => {
@@ -433,6 +526,14 @@ test("still is in the next app after a restart, which goes on seeing what change
     clearCommands();
     await numberOf("audio_mute").commandsOf(OnOffClient).on();
     assert.equal((await command("audio_mute", "on")).on, true);
+});
+
+test("resets all paired apps cleanly", async () => {
+    bridge.messages = [];
+    bridge.send({ type: "reset" });
+    const status = await bridge.take(message => message.type === "status" && message.fabrics.length === 0, "all fabrics to be removed");
+    assert.deepEqual(status.fabrics, []);
+    assert.deepEqual(bridge.messages.filter(message => message.type === "log" && message.severity === "error"), []);
 });
 
 test("says so when its port is taken", async () => {

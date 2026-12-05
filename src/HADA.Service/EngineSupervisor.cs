@@ -144,6 +144,19 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        CancellationTokenSource? pending;
+        lock (_reloadLock)
+        {
+            pending = _pendingReload;
+            _pendingReload = null;
+        }
+
+        if (pending is not null)
+        {
+            await pending.CancelAsync().ConfigureAwait(false);
+            pending.Dispose();
+        }
+
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -164,10 +177,20 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        CancellationTokenSource? pending;
+        lock (_reloadLock)
+        {
+            pending = _pendingReload;
+            _pendingReload = null;
+        }
+
+        pending?.Dispose();
         foreach (var slot in AllSlots())
         {
             await slot.DisposeAsync().ConfigureAwait(false);
         }
+
+        _gate.Dispose();
     }
 
     private IEnumerable<EngineSlot> AllSlots() => [.. _mqtt, .. _homeAssistant, .. _matter];
@@ -183,10 +206,17 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
     private void ScheduleReload()
     {
         CancellationTokenSource debounce;
+        CancellationTokenSource? previous;
         lock (_reloadLock)
         {
-            _pendingReload?.Cancel();
+            previous = _pendingReload;
             _pendingReload = debounce = new CancellationTokenSource();
+        }
+
+        if (previous is not null)
+        {
+            previous.Cancel();
+            previous.Dispose();
         }
 
         _ = Task.Run(async () =>
@@ -194,11 +224,11 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
             try
             {
                 await Task.Delay(ReloadDelay, debounce.Token).ConfigureAwait(false);
-                await ApplyAsync(CancellationToken.None).ConfigureAwait(false);
+                await ApplyAsync(debounce.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                // Superseded by a newer change.
+                // Superseded by a newer change or stopped.
             }
             catch (Exception ex)
             {
@@ -414,8 +444,8 @@ public sealed partial class EngineSupervisor : IHostedService, IAsyncDisposable
             IsConfigured = isConfigured(options);
             Options = options;
             Engine = engine;
-            _fingerprint = fingerprint;
             await engine.StartAsync(cancellationToken).ConfigureAwait(false);
+            _fingerprint = fingerprint;
             return true;
         }
     }

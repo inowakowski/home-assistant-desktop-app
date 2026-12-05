@@ -65,7 +65,7 @@ foreach ($arch in $Platform) {
         Remove-Item $publishRoot -Recurse -Force
     }
 
-    # App is the new window, drawn with Avalonia: a preview beside the tray's own window.
+    # Service (background), Tray (notification icon + sensors + dashboard), App (settings window).
     foreach ($app in 'Service', 'Tray', 'App') {
         Write-Host "Publishing HADA.$app for $rid..." -ForegroundColor Cyan
         dotnet publish (Join-Path $repoRoot "src\HADA.$app") -c Release -r $rid --self-contained `
@@ -88,7 +88,7 @@ foreach ($arch in $Platform) {
         $running = Get-Process -Name 'HADA.*' -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -and $_.Path.StartsWith($portableRoot + '\', [StringComparison]::OrdinalIgnoreCase) }
         if ($running) {
-            throw "The portable copy in $portableRoot is running. Close it (Quit in the tray icon's menu), then run this again."
+            throw "The portable copy in $portableRoot is running. Close it (Exit in the tray icon's menu), then run this again."
         }
 
         # Everything but "data": the settings and logs of whoever tried the copy out here stay through a rebuild.
@@ -103,7 +103,6 @@ foreach ($arch in $Platform) {
     Set-Content (Join-Path $portableRoot 'HADA.portable') $portableMarker -Encoding UTF8
     Set-Content (Join-Path $portableRoot 'Start HADA.cmd') "@echo off`r`nstart `"`" `"%~dp0tray\HADA.Tray.exe`"" -Encoding ASCII
     Set-Content (Join-Path $portableRoot 'Stop HADA.cmd') "@echo off`r`n`"%~dp0tray\HADA.Tray.exe`" --exit" -Encoding ASCII
-    Set-Content (Join-Path $portableRoot 'New window (preview).cmd') "@echo off`r`nstart `"`" `"%~dp0app\HADA.App.exe`"" -Encoding ASCII
 
     $installerFolder = Join-Path $artifacts 'installer'
     New-Item $installerFolder -ItemType Directory -Force | Out-Null

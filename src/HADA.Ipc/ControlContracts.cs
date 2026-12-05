@@ -192,8 +192,8 @@ public sealed record MatterSettings(
 {
     public const int DefaultPort = 5540;
 
-    /// <summary>The longest name a Matter device can have.</summary>
-    public const int MaxNameLength = 32;
+    /// <summary>The longest name a Matter device can have, in UTF-8 bytes.</summary>
+    public const int MaxNameLength = MatterDevices.MaxNameBytes;
 
     /// <summary>What is shared.</summary>
     public MatterSharing Sharing { get; init; } = new();
@@ -236,6 +236,9 @@ public enum MatterAction
 
     /// <summary>Takes the computer out of an app, which can then not reach it any more.</summary>
     RemoveApp,
+
+    /// <summary>Takes the computer out of every app, forgets its stored Matter state and makes new pairing codes.</summary>
+    Reset,
 }
 
 /// <summary>Effective settings as shown to clients. Secrets are never sent back, only whether one is set.</summary>

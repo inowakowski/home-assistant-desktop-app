@@ -25,7 +25,7 @@ public sealed partial class HaWebSocketEngine
     private Uri? _mainUrl;
     private Uri? _localUrl;
     private HashSet<string> _homeNetworks = [];
-    private bool _localFailed;
+    private volatile bool _localFailed;
     private long _lastSwitch;
 
     private void StartFollowingNetworks()

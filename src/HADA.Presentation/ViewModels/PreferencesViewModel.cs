@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.Windows.Input;
 using HADA.Core;
+using HADA.Core.Input;
 using HADA.Ipc;
 using HADA.Presentation.Localization;
 using HADA.Presentation.Mvvm;
@@ -60,6 +62,74 @@ public sealed class DashboardServerViewModel(ServerDashboard dashboard, Action<S
 }
 
 /// <summary>
+/// A keyboard shortcut row for a single Home Assistant dashboard on the Settings page.
+/// </summary>
+public sealed class DashboardShortcutViewModel : ObservableObject
+{
+    private readonly Func<string, string, bool> _isDuplicate;
+    private readonly Action<string, string> _save;
+    private string _hotkey;
+    private string _error = string.Empty;
+
+    public DashboardShortcutViewModel(
+        string id,
+        string label,
+        string hotkey,
+        Func<string, string, bool> isDuplicate,
+        Action<string, string> save)
+    {
+        Id = id;
+        Label = label;
+        _hotkey = hotkey;
+        _isDuplicate = isDuplicate;
+        _save = save;
+        ClearCommand = new RelayCommand(() => Hotkey = string.Empty);
+    }
+
+    public string Id { get; }
+
+    public string Label { get; }
+
+    public ICommand ClearCommand { get; }
+
+    public string Hotkey
+    {
+        get => _hotkey;
+        set
+        {
+            var text = value?.Trim() ?? string.Empty;
+            if (!KeyCombination.TryNormalizeGlobalShortcut(text, out var normalized))
+            {
+                _hotkey = text;
+                _error = Loc.Get("Preferences_ShortcutInvalid");
+            }
+            else if (normalized.Length > 0 && _isDuplicate(Id, normalized))
+            {
+                _hotkey = text;
+                _error = Loc.Get("Preferences_ShortcutDuplicate");
+            }
+            else
+            {
+                _hotkey = normalized;
+                _error = string.Empty;
+                _save(Id, normalized);
+            }
+
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Error));
+            OnPropertyChanged(nameof(HasError));
+            OnPropertyChanged(nameof(HasHotkey));
+        }
+    }
+
+    public string Error => _error;
+
+    public bool HasError => _error.Length > 0;
+
+    public bool HasHotkey => _hotkey.Length > 0;
+}
+
+/// <summary>
 /// The Settings page's personal part: choices of the signed-in user, applied the moment they are made and
 /// without administrator rights.
 /// </summary>
@@ -70,19 +140,36 @@ public sealed class DashboardServerViewModel(ServerDashboard dashboard, Action<S
 /// account's choices instead of the user's, so they are read-only there.
 /// </param>
 /// <param name="isPortable">Whether this is a portable copy, where starting with Windows means something else.</param>
-public sealed class PreferencesViewModel(IDesktop desktop, bool isElevated, bool isPortable = false) : ObservableObject
+public sealed class PreferencesViewModel : ObservableObject
 {
+    private readonly IDesktop _desktop;
     private readonly string _languageAtStart = UserPreferences.Language;
+    private string _openWindowHotkey = UserPreferences.OpenWindowHotkey;
+    private string _openWindowHotkeyError = string.Empty;
+    private RelayCommand? _clearOpenWindowHotkeyCommand;
 
-    public bool CanChange { get; } = !isElevated || desktop.RunsAsSessionUser;
+    public PreferencesViewModel(IDesktop desktop, bool isElevated, bool isPortable = false)
+    {
+        _desktop = desktop;
+        CanChange = !isElevated || desktop.RunsAsSessionUser;
+        AutostartDetail = Loc.Get(
+            !OperatingSystem.IsWindows() ? "Autostart_DetailSession" : isPortable ? "Autostart_DetailPortable" : "Autostart_Detail");
+        Browsers =
+        [
+            new(string.Empty, Loc.Get("Preferences_BrowserDefault")),
+            .. desktop.InstalledBrowsers().Select(browser => new BrowserOption(browser.Path, browser.Name)),
+        ];
+        RefreshDashboardShortcuts();
+    }
+
+    public bool CanChange { get; }
 
     public string Note => Loc.Get(CanChange ? "Preferences_PersonalDetail" : "Preferences_PersonalElevated");
 
     /// <summary>"Start with Windows" on Windows; elsewhere HADA starts when the user signs in.</summary>
     public string AutostartTitle { get; } = Loc.Get(OperatingSystem.IsWindows() ? "Autostart_Title" : "Autostart_TitleSignIn");
 
-    public string AutostartDetail { get; } = Loc.Get(
-        !OperatingSystem.IsWindows() ? "Autostart_DetailSession" : isPortable ? "Autostart_DetailPortable" : "Autostart_Detail");
+    public string AutostartDetail { get; }
 
     public IReadOnlyList<LanguageOption> Languages { get; } =
     [
@@ -92,11 +179,7 @@ public sealed class PreferencesViewModel(IDesktop desktop, bool isElevated, bool
     ];
 
     /// <summary>Whichever browser is the default, and then the installed ones by name.</summary>
-    public IReadOnlyList<BrowserOption> Browsers { get; } =
-    [
-        new(string.Empty, Loc.Get("Preferences_BrowserDefault")),
-        .. desktop.InstalledBrowsers().Select(browser => new BrowserOption(browser.Path, browser.Name)),
-    ];
+    public IReadOnlyList<BrowserOption> Browsers { get; }
 
     /// <summary>The program file of the browser that addresses of notifications are opened in; empty for the default one.</summary>
     public string NotificationBrowser
@@ -117,19 +200,13 @@ public sealed class PreferencesViewModel(IDesktop desktop, bool isElevated, bool
 
     public bool StartWithWindows
     {
-        get => desktop.StartsWithSystem;
+        get => _desktop.StartsWithSystem;
         set
         {
-            desktop.StartsWithSystem = value;
+            _desktop.StartsWithSystem = value;
             OnPropertyChanged();
         }
     }
-
-    /// <summary>
-    /// Whether to offer going back to the previous window: on Windows, where the tray icon opens one of the two,
-    /// while both come with HADA.
-    /// </summary>
-    public bool OffersWindowChoice { get; } = OperatingSystem.IsWindows();
 
     /// <summary>
     /// Whether there are dashboards to set up: in a window of their own on Windows, in the browser elsewhere, opened
@@ -139,19 +216,10 @@ public sealed class PreferencesViewModel(IDesktop desktop, bool isElevated, bool
 
     public string DashboardDetail { get; } = Loc.Get(OperatingSystem.IsWindows() ? "Preferences_DashboardDetail" : "Preferences_DashboardDetailBrowser");
 
+    public string ShortcutsDetail { get; } = Loc.Get(OperatingSystem.IsLinux() ? "Preferences_ShortcutsDetailLinux" : "Preferences_ShortcutsDetail");
+
     /// <summary>Whether the browser for notifications can be chosen: from those Windows lists as installed.</summary>
     public bool OffersBrowserChoice { get; } = OperatingSystem.IsWindows();
-
-    /// <summary>Whether the tray icon opens the new window; off, it opens the previous one.</summary>
-    public bool UsesNewWindow
-    {
-        get => !UserPreferences.UsesPreviousWindow;
-        set
-        {
-            UserPreferences.UsesPreviousWindow = !value;
-            OnPropertyChanged();
-        }
-    }
 
     public string Language
     {
@@ -171,6 +239,11 @@ public sealed class PreferencesViewModel(IDesktop desktop, bool isElevated, bool
     public ObservableCollection<DashboardServerViewModel> DashboardServers { get; } = [];
 
     public bool HasDashboardServers => DashboardServers.Count > 0;
+
+    /// <summary>Per-dashboard shortcut rows shown under Keyboard shortcuts.</summary>
+    public ObservableCollection<DashboardShortcutViewModel> DashboardShortcuts { get; } = [];
+
+    public bool HasDashboardShortcuts => DashboardShortcuts.Count > 0;
 
     /// <summary>
     /// Brings the dashboards up to date with the servers that are saved now; called whenever the settings were
@@ -199,10 +272,14 @@ public sealed class PreferencesViewModel(IDesktop desktop, bool isElevated, bool
         }
 
         OnPropertyChanged(nameof(HasDashboardServers));
+        RefreshDashboardShortcuts();
     }
 
-    private static void SaveDashboard(ServerDashboard changed) =>
+    private void SaveDashboard(ServerDashboard changed)
+    {
         UserPreferences.DashboardServers = [.. UserPreferences.DashboardServers.Select(server => server.Id == changed.Id ? changed : server)];
+        RefreshDashboardShortcuts();
+    }
 
     /// <summary>Kept only when it is an http or https address; anything else clears it.</summary>
     public string DashboardUrl
@@ -212,6 +289,92 @@ public sealed class PreferencesViewModel(IDesktop desktop, bool isElevated, bool
         {
             UserPreferences.DashboardUrl = value ?? string.Empty;
             OnPropertyChanged();
+            RefreshDashboardShortcuts();
+        }
+    }
+
+    public ICommand ClearOpenWindowHotkeyCommand => _clearOpenWindowHotkeyCommand ??= new RelayCommand(() => OpenWindowHotkey = string.Empty);
+
+    public string OpenWindowHotkey
+    {
+        get => _openWindowHotkey;
+        set
+        {
+            var text = value?.Trim() ?? string.Empty;
+            if (!KeyCombination.TryNormalizeGlobalShortcut(text, out var normalized))
+            {
+                _openWindowHotkey = text;
+                _openWindowHotkeyError = Loc.Get("Preferences_ShortcutInvalid");
+            }
+            else if (normalized.Length > 0 && IsShortcutUsedByAnyDashboard(normalized))
+            {
+                _openWindowHotkey = text;
+                _openWindowHotkeyError = Loc.Get("Preferences_ShortcutDuplicate");
+            }
+            else
+            {
+                _openWindowHotkey = normalized;
+                _openWindowHotkeyError = string.Empty;
+                if (CanChange)
+                {
+                    UserPreferences.OpenWindowHotkey = normalized;
+                }
+            }
+
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(OpenWindowHotkeyError));
+            OnPropertyChanged(nameof(HasOpenWindowHotkeyError));
+            OnPropertyChanged(nameof(HasOpenWindowHotkey));
+        }
+    }
+
+    public string OpenWindowHotkeyError => _openWindowHotkeyError;
+
+    public bool HasOpenWindowHotkeyError => _openWindowHotkeyError.Length > 0;
+
+    public bool HasOpenWindowHotkey => _openWindowHotkey.Length > 0;
+
+    private void RefreshDashboardShortcuts()
+    {
+        var dashboards = UserPreferences.AllDashboards;
+        DashboardShortcuts.Clear();
+        foreach (var dashboard in dashboards)
+        {
+            var label = dashboards.Count == 1
+                ? Loc.Get("Preferences_ShortcutOpenDashboard")
+                : Loc.Format("Preferences_ShortcutOpenDashboardNamed", dashboard.Name);
+            DashboardShortcuts.Add(new DashboardShortcutViewModel(
+                dashboard.Id,
+                label,
+                dashboard.Hotkey,
+                IsShortcutDuplicateForDashboard,
+                SaveDashboardHotkey));
+        }
+
+        OnPropertyChanged(nameof(HasDashboardShortcuts));
+    }
+
+    private bool IsShortcutUsedByAnyDashboard(string normalized) =>
+        DashboardShortcuts.Any(item => !item.HasError && string.Equals(item.Hotkey, normalized, StringComparison.OrdinalIgnoreCase));
+
+    private bool IsShortcutDuplicateForDashboard(string dashboardId, string normalized)
+    {
+        if (!HasOpenWindowHotkeyError && string.Equals(_openWindowHotkey, normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return DashboardShortcuts.Any(item =>
+            item.Id != dashboardId
+            && !item.HasError
+            && string.Equals(item.Hotkey, normalized, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void SaveDashboardHotkey(string dashboardId, string normalized)
+    {
+        if (CanChange)
+        {
+            UserPreferences.SetDashboardHotkey(dashboardId, normalized);
         }
     }
 

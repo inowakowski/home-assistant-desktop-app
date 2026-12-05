@@ -2,6 +2,36 @@
 
 Installers are on the [releases page](https://github.com/inowakowski/home-assistant-desktop-app/releases). Versions before 1.0 were previews. The page keeps the newest versions only; an older one can still be built from its tag. **Versions before 1.15.1 have security flaws that 1.15.1 fixes**: update to it or a later one.
 
+## 1.15.8 (preview)
+
+Separate keyboard shortcuts for every configured Home Assistant dashboard. Built from branch `version-1.15.8` as a preview without merging to `main`.
+
+- **Keyboard shortcuts for each Home Assistant dashboard:** when more than one dashboard is configured, **Settings → For you → Keyboard shortcuts** now offers a separate shortcut field for every dashboard, with duplicate validation across all shortcuts and each shortcut shown next to its entry in the tray menu.
+
+## 1.15.7 (preview)
+
+Matter improvements and diagnostics: native light and battery device types, per-entity sharing controls, UTF-8 name safety, full Matter reset, reliability fixes, and session/warning logging for troubleshooting Google Home and other hubs. Built from branch `version-1.15.7` as a preview without merging to `main`.
+
+- **Matter: screen brightness as a Dimmable Light and battery level as a Power Source:** `screen_brightness` is now exposed as a Matter Dimmable Light (instead of a generic dimmer plug) and `battery_level` as a Battery Power Source with charge level and charging state (`battery_charging`), giving better controls and visibility in Google Home, Apple Home and other apps.
+- **Matter: choose entities individually and reset Matter cleanly:** the **Entity by entity** table on the Matter page now lets you exclude individual entities without turning off an entire category. The **Apps** card adds a two-step **Reset Matter** action that forgets all paired apps and generates fresh Matter credentials, plus a live countdown while pairing is open and copy feedback for the manual code.
+- **Matter: reliability & network fixes:**
+  - UTF-8 byte-aware 32-byte truncation for node and device names (fixing crashes with Polish and other multi-byte characters).
+  - Reliable rapid button presses with tracked timer cleanup, serialized pairing window timers, and distinct endpoint IDs when an entity changes Matter device kind.
+  - Detects IP changes on the active network interface (while ignoring Windows random temporary IPv6 privacy addresses), adds IPv6 fallback when resolving the default route, and cuts WMI network polling when healthy.
+  - **Diagnostics for hubs (e.g. Google Home):** surfaces `matter.js` warnings at `Warning` log level (instead of `Debug`), logs opened/closed Matter sessions and active subscription counts with vendor IDs in `service.log` and the **Logs** page, and sets `productLabel` on the bridge and bridged devices.
+
+## 1.15.6 (preview)
+
+Global keyboard shortcuts to open HADA and the Home Assistant dashboard, an application picker for custom entities, removal of the legacy WPF settings window (while keeping the low-memory tray process), and a batch of security and stability fixes. A preview, as 1.15.2 to 1.15.5 are.
+
+- **Keyboard shortcuts for opening HADA and the dashboard:** set global shortcuts under **Settings → For you → Keyboard shortcuts** to open or focus the HADA window and the Home Assistant dashboard from any app. Configured shortcuts are also shown next to their entries in the tray icon's menu, and apply immediately without restarting.
+- **Application picker for custom entities:** **Button: start a program** and **Program is running** now offer a drop-down list of installed (and running) apps on the computer, plus a **Browse for a program…** button (resolving Windows `.lnk` shortcuts automatically).
+- **Single settings window (`HADA.App`):** the legacy WPF settings window has been removed from `HADA.Tray`. On Windows, `HADA.Tray` stays a lightweight background tray process (and separate `--dashboard` process) and opens `HADA.App` on demand so background memory stays minimal.
+- **Security and stability fixes:**
+  - **IPC & service:** handshake and command write timeouts in `IpcServer`, startup ordering and ownership re-checks preventing session clients from claiming service entities, single-user enforcement for portable mode, pipe handle leak fix in `ServiceControlClient`, bounded output in `CommandRunner`, bounded downloads in `UpdateDownloader`, and reload CTS cleanup in `EngineSupervisor`.
+  - **Connections:** OAuth access token expiry now uses UTC time (surviving hibernation) and refreshes once on `auth_invalid`, fixed `LocalUrl` reconnect backoff storm, disabled redirects on OAuth/webhook requests, fixed subpath base URLs in `HomeAssistantAuth`, cleared remembered MQTT broker IP on network changes, and fixed MQTT `state_class`, retained attribute cleanup, and ARM64 disconnect signaling.
+  - **Platforms & UI:** fixed macOS `osascript` option termination (`--`) and Carbon hotkey callback exception handling; fixed Linux X11 `XCloseDisplay` double/triple-free and D-Bus notification tag leaks; fixed Windows WMI battery unknown-value sentinels (`0xFFFFFFFF`), PDH GPU error masking and multi-GPU grouping, PID 0 `"Idle"` foreground window race, `IEnumNetworks` COM leak, `DashboardWindow` close/clamping races, and `AsyncCommand` / Avalonia exit exception handling.
+
 ## 1.15.5 (preview)
 
 Two fixes for Matter: the app added after the only one was removed can switch things again, and apps go on seeing what changes after HADA starts again. A preview, as 1.15.2 to 1.15.4 are.

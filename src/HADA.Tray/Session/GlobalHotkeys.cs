@@ -83,6 +83,6 @@ public sealed partial class GlobalHotkeys : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool UnregisterHotKey(nint window, int id);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The shortcut {Shortcut} of quick action '{Name}' could not be registered (error {Error}); another program probably uses it.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The shortcut {Shortcut} for '{Name}' could not be registered (error {Error}); another program probably uses it.")]
     private static partial void LogNotRegistered(ILogger logger, string shortcut, string name, int error);
 }

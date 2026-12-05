@@ -1,10 +1,14 @@
 import { AggregatorEndpoint } from "@matter/main/endpoints/aggregator";
+import { PowerSourceEndpoint } from "@matter/main/endpoints/power-source";
 import { BridgedDeviceBasicInformationServer } from "@matter/main/behaviors/bridged-device-basic-information";
 import { LevelControlServer } from "@matter/main/behaviors/level-control";
 import { OccupancySensingServer } from "@matter/main/behaviors/occupancy-sensing";
 import { OnOffServer } from "@matter/main/behaviors/on-off";
+import { PowerSourceServer } from "@matter/main/behaviors/power-source";
 import { SwitchServer } from "@matter/main/behaviors/switch";
+import { PowerSource } from "@matter/main/clusters/power-source";
 import { ContactSensorDevice } from "@matter/main/devices/contact-sensor";
+import { DimmableLightDevice, DimmableLightRequirements } from "@matter/main/devices/dimmable-light";
 import { DimmablePlugInUnitDevice, DimmablePlugInUnitRequirements } from "@matter/main/devices/dimmable-plug-in-unit";
 import { GenericSwitchDevice } from "@matter/main/devices/generic-switch";
 import { HumiditySensorDevice } from "@matter/main/devices/humidity-sensor";
@@ -23,12 +27,55 @@ const BUTTON_ON_MILLISECONDS = 800;
 
 const MAX_LEVEL = 254;
 
+const utf8 = new TextEncoder();
+
 const levelOf = (value, lowest) => Math.max(lowest, Math.min(MAX_LEVEL, Math.round(value * MAX_LEVEL)));
 const valueOf = level => Math.max(0, Math.min(1, level / MAX_LEVEL));
 const within = (value, lowest, highest) => Math.max(lowest, Math.min(highest, Math.round(value)));
 
+/** Shortens `text` so its UTF-8 encoding fits in `maxBytes` without splitting a character. */
+export function shortenUtf8(text, maxBytes = 32) {
+    if (text == null) {
+        return text;
+    }
+
+    const string = String(text);
+    if (utf8.encode(string).length <= maxBytes) {
+        return string;
+    }
+
+    let result = "";
+    let bytes = 0;
+    for (const character of string) {
+        const size = utf8.encode(character).length;
+        if (bytes + size > maxBytes) {
+            break;
+        }
+
+        result += character;
+        bytes += size;
+    }
+
+    return result.trimEnd();
+}
+
 // A controller's own change, as opposed to one made here to reflect what the computer reports.
 const isRemote = context => context?.fabric !== undefined;
+
+/** Endpoint → entity id, for endpoints whose Matter id differs from their entity id. */
+const entityIds = new WeakMap();
+const entityIdOf = endpoint => entityIds.get(endpoint) ?? endpoint.id;
+
+/** Pending auto-off timers for buttons, cleared when the endpoint goes away or the bridge stops. */
+const buttonTimers = new Map();
+
+export function cleanup(endpoint) {
+    const timer = buttonTimers.get(endpoint);
+    if (timer !== undefined) {
+        clearTimeout(timer);
+        buttonTimers.delete(endpoint);
+    }
+}
 
 /** Whom what controllers ask for is told to: the entity's id, and `on` or `level`. */
 let report = () => {};
@@ -50,26 +97,31 @@ const reportingSwitch = Base => class extends Base {
 
     #switched(on, _before, context) {
         if (isRemote(context)) {
-            report(this.endpoint.id, { on });
+            report(entityIdOf(this.endpoint), { on });
         }
     }
 };
 
-/** Only ever on for a moment: switching it on is the press, and it goes off by itself. */
+/** Only ever on for a moment: every remote `on` is a press, and it goes off by itself. */
 const pressedSwitch = Base => class extends Base {
-    initialize() {
-        super.initialize();
-        this.reactTo(this.events.onOff$Changed, this.#switched);
-    }
-
-    #switched(on, _before, context) {
-        if (!on || !isRemote(context)) {
+    on() {
+        super.on();
+        if (!isRemote(this.context)) {
             return;
         }
 
-        report(this.endpoint.id, { on: true });
         const { endpoint } = this;
-        setTimeout(() => endpoint.set({ onOff: { onOff: false } }).catch(() => {}), BUTTON_ON_MILLISECONDS);
+        report(entityIdOf(endpoint), { on: true });
+        clearTimeout(buttonTimers.get(endpoint));
+        buttonTimers.set(endpoint, setTimeout(() => {
+            buttonTimers.delete(endpoint);
+            endpoint.set({ onOff: { onOff: false } }).catch(() => {});
+        }, BUTTON_ON_MILLISECONDS));
+    }
+
+    off() {
+        super.off();
+        cleanup(this.endpoint);
     }
 };
 
@@ -82,7 +134,7 @@ const reportingLevel = Base => class extends Base {
 
     #leveled(level, _before, context) {
         if (level !== null && isRemote(context)) {
-            report(this.endpoint.id, { level: valueOf(level) });
+            report(entityIdOf(this.endpoint), { level: valueOf(level) });
         }
     }
 };
@@ -92,8 +144,16 @@ const OutletOnOffServer = reportingSwitch(OnOffServer.with("Lighting"));
 const ButtonOnOffServer = pressedSwitch(OnOffServer.with("Lighting"));
 const DimmerOnOffServer = reportingSwitch(DimmablePlugInUnitRequirements.OnOffServer);
 const DimmerLevelControlServer = reportingLevel(DimmablePlugInUnitRequirements.LevelControlServer);
+const LightOnOffServer = reportingSwitch(DimmableLightRequirements.OnOffServer);
+const LightLevelControlServer = reportingLevel(DimmableLightRequirements.LevelControlServer);
 const SpeakerOnOffServer = reportingSwitch(OnOffServer);
 const SpeakerLevelControlServer = reportingLevel(LevelControlServer.with("OnOff"));
+const BatteryPowerSourceServer = PowerSourceServer.with("Battery", "Rechargeable");
+
+const levelState = ({ on, level }) => ({
+    onOff: { onOff: on ?? (level ?? 0) > 0 },
+    levelControl: { currentLevel: levelOf(level ?? 0, 1), minLevel: 1, maxLevel: MAX_LEVEL },
+});
 
 /**
  * What each kind of device is in Matter. `type` is its device type with the clusters it needs, `state` turns the
@@ -113,10 +173,13 @@ const KINDS = {
     dimmer: {
         type: () => DimmablePlugInUnitDevice.with(
             BridgedDeviceBasicInformationServer, DimmerOnOffServer, DimmerLevelControlServer),
-        state: ({ on, level }) => ({
-            onOff: { onOff: on ?? (level ?? 0) > 0 },
-            levelControl: { currentLevel: levelOf(level ?? 0, 1), minLevel: 1, maxLevel: MAX_LEVEL },
-        }),
+        state: levelState,
+    },
+
+    light: {
+        type: () => DimmableLightDevice.with(
+            BridgedDeviceBasicInformationServer, LightOnOffServer, LightLevelControlServer),
+        state: levelState,
     },
 
     speaker: {
@@ -170,6 +233,32 @@ const KINDS = {
         }),
     },
 
+    battery: {
+        type: () => PowerSourceEndpoint.with(BridgedDeviceBasicInformationServer, BatteryPowerSourceServer),
+        state: ({ value, charging }) => ({
+            powerSource: {
+                status: PowerSource.PowerSourceStatus.Active,
+                order: 0,
+                description: "Battery",
+                batReplacementNeeded: false,
+                batReplaceability: PowerSource.BatReplaceability.NotReplaceable,
+                batPercentRemaining: value == null ? null : within(value * 2, 0, 200),
+                batChargeLevel:
+                    value == null ? PowerSource.BatChargeLevel.Ok
+                        : value <= 10 ? PowerSource.BatChargeLevel.Critical
+                            : value <= 20 ? PowerSource.BatChargeLevel.Warning
+                                : PowerSource.BatChargeLevel.Ok,
+                batChargeState:
+                    charging === true ? PowerSource.BatChargeState.IsCharging
+                        : charging === false
+                            ? (value != null && value >= 100
+                                ? PowerSource.BatChargeState.IsAtFullCharge
+                                : PowerSource.BatChargeState.IsNotCharging)
+                            : PowerSource.BatChargeState.Unknown,
+            },
+        }),
+    },
+
     // Something pressed on the computer, for automations to start from.
     press: {
         type: () => GenericSwitchDevice.with(
@@ -182,21 +271,37 @@ export function isKnownKind(kind) {
     return Object.hasOwn(KINDS, kind);
 }
 
+/** Distinct Matter endpoint ids when an entity moves to a new device kind, so its old endpoint number is not reused. */
+function endpointIdOf(entity) {
+    if (entity.id === "volume_level" && entity.kind === "dimmer") {
+        return "volume_level_dimmer";
+    }
+
+    if (entity.id === "screen_brightness" && entity.kind === "light") {
+        return "screen_brightness_light";
+    }
+
+    return entity.id;
+}
+
 /** Makes the endpoint of `entity`, to be added to the aggregator. */
 export function createEndpoint(entity, product) {
     const kind = KINDS[entity.kind];
+    const name = shortenUtf8(entity.name);
     const endpoint = new Endpoint(kind.type(), {
-        id: entity.id,
+        id: endpointIdOf(entity),
         ...kind.state(entity.state ?? {}),
         bridgedDeviceBasicInformation: {
-            nodeLabel: entity.name,
-            productName: entity.name,
+            nodeLabel: name,
+            productName: name,
+            productLabel: name,
             vendorName: product.vendorName,
             serialNumber: `${product.serialNumber}-${entity.id}`.slice(-32),
             uniqueId: entity.uniqueId,
             reachable: entity.reachable !== false,
         },
     });
+    entityIds.set(endpoint, entity.id);
     return endpoint;
 }
 
@@ -207,6 +312,10 @@ export async function applyState(endpoint, entity, { state, reachable, name }) {
         delete changes.levelControl?.[fixed];
     }
 
+    for (const fixed of ["order", "description", "batReplaceability", "batReplacementNeeded", "status"]) {
+        delete changes.powerSource?.[fixed];
+    }
+
     delete changes.switch;
     const description = {};
     if (reachable !== undefined) {
@@ -214,7 +323,7 @@ export async function applyState(endpoint, entity, { state, reachable, name }) {
     }
 
     if (name !== undefined) {
-        description.nodeLabel = name;
+        description.nodeLabel = shortenUtf8(name);
     }
 
     await endpoint.set({ ...changes, bridgedDeviceBasicInformation: description });

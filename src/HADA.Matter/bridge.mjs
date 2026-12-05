@@ -10,7 +10,7 @@ import "./platform.mjs";
 import { Environment, Logger, LogLevel, ServerNode, StorageService } from "@matter/main";
 import { FabricManager, DeviceCommissioner } from "@matter/main/protocol";
 import { createInterface } from "node:readline";
-import { AggregatorEndpoint, applyState, createEndpoint, isKnownKind, press, reportCommandsTo } from "./devices.mjs";
+import { AggregatorEndpoint, applyState, cleanup, createEndpoint, isKnownKind, press, reportCommandsTo, shortenUtf8 } from "./devices.mjs";
 import { HandedOutStorage } from "./storage.mjs";
 import { Endpoint } from "@matter/main";
 
@@ -28,6 +28,7 @@ let aggregator;
 let product;
 let pairingEndsAt;
 let pairingTimer;
+let pairingGeneration = 0;
 
 /** Entity id → { entity, endpoint }. The entity as the service last told of it, its state and name included. */
 const devices = new Map();
@@ -111,18 +112,20 @@ async function start(message) {
         }
 
         product = { vendorName: VENDOR_NAME, serialNumber: message.serialNumber };
+        const name = shortenUtf8(message.name);
         node = await ServerNode.create({
             id: "hada",
             network: { port: message.port, ble: false },
             // Nobody can add the computer to an app until its user asks for it (see openPairing).
             commissioning: { enabled: false, passcode: message.passcode, discriminator: message.discriminator },
-            productDescription: { name: message.name, deviceType: AggregatorEndpoint.deviceType },
+            productDescription: { name, deviceType: AggregatorEndpoint.deviceType },
             basicInformation: {
                 vendorName: VENDOR_NAME,
                 vendorId: VENDOR_ID,
                 productName: PRODUCT_NAME,
+                productLabel: "Desktop Bridge",
                 productId: PRODUCT_ID,
-                nodeLabel: message.name,
+                nodeLabel: name,
                 serialNumber: message.serialNumber,
                 uniqueId: message.uniqueId,
                 hardwareVersion: 1,
@@ -145,6 +148,20 @@ async function start(message) {
             }
 
             sendStatus();
+        });
+
+        node.events.sessions.opened.on(session => {
+            send({ type: "log", severity: "info", text: `Session opened (${describeSession(session)}).` });
+        });
+        node.events.sessions.closed.on(session => {
+            send({ type: "log", severity: "info", text: `Session closed (${describeSession(session)}).` });
+        });
+        node.events.sessions.subscriptionsChanged.on(session => {
+            send({
+                type: "log",
+                severity: "info",
+                text: `Active subscriptions: ${session.numberOfActiveSubscriptions} (${describeSession(session)}).`,
+            });
         });
 
         // When the last app leaves, matter.js resets the node to what it was made with, as a new device would be: the
@@ -220,6 +237,7 @@ async function removeEntity(id) {
     const device = devices.get(id);
     if (device) {
         devices.delete(id);
+        cleanup(device.endpoint);
         await device.endpoint.delete();
     }
 }
@@ -248,13 +266,16 @@ async function openPairing() {
         return;
     }
 
+    const generation = ++pairingGeneration;
+    clearInterval(pairingTimer);
+    pairingTimer = undefined;
+
     // Opened anew, also when an app the computer is in has opened it to add it to another: the codes are the user's here.
     if (isPairingOpen()) {
         await node.env.get(DeviceCommissioner).endCommissioning();
     }
 
     await node.act(agent => agent.commissioning.enterCommissionableMode());
-    clearInterval(pairingTimer);
     const ends = Date.now() + PAIRING_MINUTES * 60_000;
     pairingEndsAt = new Date(ends).toISOString();
 
@@ -262,13 +283,19 @@ async function openPairing() {
     // it earlier by itself when someone keeps trying wrong codes, which is told as well.
     pairingTimer = setInterval(() => {
         if (Date.now() >= ends || !isPairingOpen()) {
-            closePairing().catch(error => send({ type: "log", severity: "error", text: problem(error) }));
+            clearInterval(pairingTimer);
+            pairingTimer = undefined;
+            enqueue(() => closePairing(generation));
         }
     }, 1000);
     sendStatus();
 }
 
-async function closePairing() {
+async function closePairing(generation) {
+    if (generation !== undefined && generation !== pairingGeneration) {
+        return;
+    }
+
     if (isPairingOpen()) {
         await node.env.get(DeviceCommissioner).endCommissioning();
     }
@@ -282,6 +309,7 @@ function isPairingOpen() {
 }
 
 function forgetPairing() {
+    pairingGeneration++;
     clearInterval(pairingTimer);
     pairingTimer = undefined;
     pairingEndsAt = undefined;
@@ -305,6 +333,12 @@ async function reset() {
     sendStatus();
 }
 
+function describeSession(session) {
+    const fabric = session.fabric;
+    const app = fabric ? `app ${fabric.fabricIndex}, vendor 0x${fabric.rootVendorId.toString(16).toUpperCase().padStart(4, "0")}` : "unknown app";
+    return session.name ? `${app}, via ${session.name}` : app;
+}
+
 function sendStatus() {
     if (!node) {
         return;
@@ -320,13 +354,17 @@ function sendStatus() {
 
 async function stop() {
     forgetPairing();
+    for (const { endpoint } of devices.values()) {
+        cleanup(endpoint);
+    }
+
     try {
         await node?.close();
     } catch (error) {
         send({ type: "log", severity: "warning", text: problem(error) });
     }
 
-    process.stdout.write("", () => process.exit());
+    process.stdout.end(() => process.exit());
 }
 
 function configureLog() {

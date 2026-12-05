@@ -41,6 +41,10 @@ public sealed class AsyncCommand(Func<Task> execute, Func<bool>? canExecute = nu
         {
             await execute();
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+        }
         finally
         {
             _isRunning = false;

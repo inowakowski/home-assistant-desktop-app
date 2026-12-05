@@ -51,6 +51,23 @@ public sealed class MatterFormViewModel : ObservableObject
 
     public MatterSharing Sharing => _settings.Sharing;
 
+    public bool IsEntityExcluded(string entityId) => Sharing.IsExcluded(entityId);
+
+    public void SetEntityExcluded(string entityId, bool excluded)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(entityId);
+        if (Sharing.IsExcluded(entityId) == excluded)
+        {
+            return;
+        }
+
+        var next = excluded
+            ? Sharing.ExcludedEntities.Append(entityId)
+            : Sharing.ExcludedEntities.Where(id => !string.Equals(id, entityId, StringComparison.Ordinal));
+        IReadOnlyList<string> list = [.. next.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        Edit(Sharing with { ExcludedEntities = list }, nameof(Sharing));
+    }
+
     /// <summary>The network interfaces there are, and the chosen one even when it is not there now.</summary>
     public IReadOnlyList<MatterNetworkOption> Networks
     {
@@ -86,8 +103,8 @@ public sealed class MatterFormViewModel : ObservableObject
 
     /// <summary>What saving would be refused for; <see langword="null"/> when nothing.</summary>
     public string? Validate() =>
-        _settings.DeviceName.Trim().Length > MatterSettings.MaxNameLength
-            ? Loc.Format("Validation_MatterName", MatterSettings.MaxNameLength)
+        !MatterDevices.FitsName(_settings.DeviceName.Trim())
+            ? Loc.Format("Validation_MatterName", MatterDevices.MaxNameBytes)
             : _settings.Port is < 1024 or > 65535 ? Loc.Get("Validation_MatterPort") : null;
 
     private static List<MatterNetworkOption> NetworksWith(string chosen)

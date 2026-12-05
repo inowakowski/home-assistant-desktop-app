@@ -160,7 +160,6 @@ public static class ServiceHost
         // Hosted services start in this order: everything that listens starts before the sensors and clients that feed it.
         builder.Services.AddHostedService(services => services.GetRequiredService<TelemetryCache>());
         builder.Services.AddHostedService(services => services.GetRequiredService<EngineSupervisor>());
-        builder.Services.AddHostedService<IpcServer>();
 
         // The built-in sensors and actions are the operating system's own.
         if (OperatingSystem.IsWindows())
@@ -177,6 +176,9 @@ public static class ServiceHost
         }
 
         builder.Services.AddHostedService(services => services.GetRequiredService<UpdateChecker>());
+
+        // After the built-in entities so a waiting IPC client can never register a built-in id first.
+        builder.Services.AddHostedService<IpcServer>();
 
         // After the built-in entities, so a custom sensor can never take one of their ids first.
         builder.Services.AddHostedService<CustomSensorHost>();

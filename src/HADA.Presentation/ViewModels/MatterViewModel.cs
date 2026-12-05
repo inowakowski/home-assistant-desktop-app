@@ -19,26 +19,70 @@ public sealed class MatterViewModel : ObservableObject
         HadaReleases.Site, $"blob/main/docs/home-assistant/matter{(Loc.Culture.TwoLetterISOLanguageName == "pl" ? ".pl" : string.Empty)}.md");
 
     private readonly ServiceControlClient _client;
+    private readonly IDesktop _desktop;
+    private readonly Func<DateTimeOffset> _now;
+    private readonly TimeSpan _copiedResetDelay;
     private readonly AsyncCommand _openPairingCommand;
     private readonly AsyncCommand _closePairingCommand;
+    private readonly RelayCommand _resetCommand;
+    private readonly AsyncCommand _confirmResetCommand;
+    private readonly RelayCommand _cancelResetCommand;
     private MatterStatus _status = new(IsIncluded: true, EngineConnectionState.Disconnected, null, []);
     private IReadOnlyList<EntityStatus> _entities = [];
     private MatterSharing? _shownSharing;
+    private bool _hasStatus;
+    private bool _hasEntities;
+    private bool? _shownIsOn;
+    private bool _isConfirmingReset;
+    private bool _codeCopied;
+    private CancellationTokenSource? _copiedReset;
     private string _summary = string.Empty;
 
     public MatterViewModel(ServiceControlClient client, SettingsViewModel settings, IDesktop desktop)
+        : this(client, settings, desktop, () => DateTimeOffset.UtcNow, TimeSpan.FromSeconds(2))
+    {
+    }
+
+    internal MatterViewModel(
+        ServiceControlClient client,
+        SettingsViewModel settings,
+        IDesktop desktop,
+        Func<DateTimeOffset> now,
+        TimeSpan copiedResetDelay)
     {
         _client = client;
+        _desktop = desktop;
+        _now = now;
+        _copiedResetDelay = copiedResetDelay;
         Settings = settings;
         _openPairingCommand = new AsyncCommand(
             () => RunAsync(MatterAction.OpenPairing), () => Settings.IsElevated && _status.State == EngineConnectionState.Connected);
         _closePairingCommand = new AsyncCommand(() => RunAsync(MatterAction.ClosePairing), () => Settings.IsElevated);
+        _resetCommand = new RelayCommand(() => IsConfirmingReset = true, CanReset);
+        _cancelResetCommand = new RelayCommand(() => IsConfirmingReset = false);
+        _confirmResetCommand = new AsyncCommand(ConfirmResetAsync, CanReset);
         OpenGuideCommand = new RelayCommand(() => desktop.OpenInBrowser(Guide));
-        CopyCodeCommand = new RelayCommand(() => desktop.CopyText(_status.ManualCode ?? string.Empty));
+        CopyCodeCommand = new RelayCommand(CopyCode);
         settings.SnapshotApplied += (_, _) => ShowState();
+        settings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SettingsViewModel.CanEdit))
+            {
+                foreach (var row in Reach)
+                {
+                    row.RefreshCanEdit();
+                }
+            }
+        };
 
         // What is shown where follows the switches as they are pressed, before they are saved.
-        settings.Matter.PropertyChanged += (_, _) => ShowReach();
+        settings.Matter.PropertyChanged += (_, _) =>
+        {
+            if (Form.Sharing != _shownSharing)
+            {
+                ShowReach();
+            }
+        };
     }
 
     public SettingsViewModel Settings { get; }
@@ -79,9 +123,42 @@ public sealed class MatterViewModel : ObservableObject
     /// <summary>The number to type in instead, in the groups apps show it in: 3497-011-2332.</summary>
     public string ManualCode => _status.ManualCode is { Length: 11 } code ? $"{code[..4]}-{code[4..7]}-{code[7..]}" : _status.ManualCode ?? string.Empty;
 
-    public string PairingText => _status.PairingOpenUntil is { } until
-        ? Loc.Format("Matter_PairingUntil", until.ToLocalTime().ToString("t", Loc.Culture))
-        : string.Empty;
+    public string PairingText
+    {
+        get
+        {
+            if (_status.PairingOpenUntil is not { } until)
+            {
+                return string.Empty;
+            }
+
+            var untilTime = until.ToLocalTime().ToString("t", Loc.Culture);
+            var remaining = until - _now();
+            return remaining < TimeSpan.FromMinutes(1)
+                ? Loc.Format("Matter_PairingLessThanMinute", untilTime)
+                : Loc.Format("Matter_PairingRemaining", (int)remaining.TotalMinutes, untilTime);
+        }
+    }
+
+    public bool CodeCopied
+    {
+        get => _codeCopied;
+        private set
+        {
+            if (SetProperty(ref _codeCopied, value))
+            {
+                OnPropertyChanged(nameof(CopyCodeText));
+            }
+        }
+    }
+
+    public string CopyCodeText => Loc.Get(CodeCopied ? "Matter_PairCopied" : "Matter_PairCopy");
+
+    public bool IsConfirmingReset
+    {
+        get => _isConfirmingReset;
+        private set => SetProperty(ref _isConfirmingReset, value);
+    }
 
     public ObservableCollection<MatterAppViewModel> Apps { get; } = [];
 
@@ -111,22 +188,129 @@ public sealed class MatterViewModel : ObservableObject
 
     public ICommand CopyCodeCommand { get; }
 
+    public ICommand ResetCommand => _resetCommand;
+
+    public ICommand ConfirmResetCommand => _confirmResetCommand;
+
+    public ICommand CancelResetCommand => _cancelResetCommand;
+
     /// <summary>Takes in what the service says, every few seconds.</summary>
     public void Update(MatterStatus matter, IReadOnlyList<EntityStatus> entities)
     {
         ArgumentNullException.ThrowIfNull(matter);
         ArgumentNullException.ThrowIfNull(entities);
+        var statusChanged = !_hasStatus || !StatusEquals(_status, matter) || _shownIsOn != IsOn;
+        var entitiesChanged = !_hasEntities || !EntitiesEqual(_entities, entities) || _shownSharing != Form.Sharing;
+        _hasStatus = true;
+        _hasEntities = true;
         _status = matter;
-        CollectionSync.Sync(
-            Apps,
-            matter.Apps,
-            app => app.Index.ToString(Loc.Culture),
-            row => row.Id,
-            id => new MatterAppViewModel(id, index => RunAsync(MatterAction.RemoveApp, index), () => Settings.IsElevated),
-            (row, app) => row.Update(app));
         _entities = entities;
-        ShowState();
-        ShowReach();
+
+        if (statusChanged)
+        {
+            CollectionSync.Sync(
+                Apps,
+                matter.Apps,
+                app => app.Index.ToString(Loc.Culture),
+                row => row.Id,
+                id => new MatterAppViewModel(id, index => RunAsync(MatterAction.RemoveApp, index), () => Settings.IsElevated),
+                (row, app) => row.Update(app));
+            ShowState();
+        }
+        else if (IsPairing)
+        {
+            OnPropertyChanged(nameof(PairingText));
+        }
+
+        if (entitiesChanged)
+        {
+            ShowReach();
+        }
+    }
+
+    /// <summary>Updates the entity list without polling Matter status while Matter is off.</summary>
+    public void UpdateEntities(IReadOnlyList<EntityStatus> entities)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        if (!_hasEntities || !EntitiesEqual(_entities, entities) || _shownSharing != Form.Sharing)
+        {
+            _hasEntities = true;
+            _entities = entities;
+            ShowReach();
+        }
+    }
+
+    private bool CanReset() => Settings.IsElevated && (IsOn || _status.State != EngineConnectionState.Disconnected);
+
+    private async Task ConfirmResetAsync()
+    {
+        IsConfirmingReset = false;
+        await RunAsync(MatterAction.Reset);
+    }
+
+    private void CopyCode()
+    {
+        _desktop.CopyText(_status.ManualCode ?? string.Empty);
+        CodeCopied = true;
+        _ = ResetCodeCopiedAsync();
+    }
+
+    private async Task ResetCodeCopiedAsync()
+    {
+        _copiedReset?.Cancel();
+        _copiedReset?.Dispose();
+        var cts = new CancellationTokenSource();
+        _copiedReset = cts;
+        try
+        {
+            await Task.Delay(_copiedResetDelay, cts.Token);
+            if (!cts.IsCancellationRequested)
+            {
+                CodeCopied = false;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Replaced by another copy or pairing closed.
+        }
+    }
+
+    private static bool StatusEquals(MatterStatus a, MatterStatus b) =>
+        a.IsIncluded == b.IsIncluded
+        && a.State == b.State
+        && string.Equals(a.Issue, b.Issue, StringComparison.Ordinal)
+        && a.PairingOpenUntil == b.PairingOpenUntil
+        && string.Equals(a.QrCode, b.QrCode, StringComparison.Ordinal)
+        && string.Equals(a.ManualCode, b.ManualCode, StringComparison.Ordinal)
+        && string.Equals(a.Network, b.Network, StringComparison.Ordinal)
+        && a.Apps.SequenceEqual(b.Apps);
+
+    private static bool EntitiesEqual(IReadOnlyList<EntityStatus> a, IReadOnlyList<EntityStatus> b)
+    {
+        if (ReferenceEquals(a, b))
+        {
+            return true;
+        }
+
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (a[i].IsEnabled != b[i].IsEnabled
+                || !string.Equals(a[i].Entity.Id, b[i].Entity.Id, StringComparison.Ordinal)
+                || !string.Equals(a[i].Entity.Name, b[i].Entity.Name, StringComparison.Ordinal)
+                || a[i].Entity.Kind != b[i].Entity.Kind
+                || !string.Equals(a[i].Entity.DeviceClass, b[i].Entity.DeviceClass, StringComparison.Ordinal)
+                || !string.Equals(a[i].Entity.UnitOfMeasurement, b[i].Entity.UnitOfMeasurement, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private async Task RunAsync(MatterAction action, int? app = null)
@@ -172,8 +356,22 @@ public sealed class MatterViewModel : ObservableObject
             _ => (Loc.Get("Matter_StateStarting"), StatusKind.Warning, detail),
         };
 
+        _shownIsOn = IsOn;
+        if (!IsPairing && CodeCopied)
+        {
+            _copiedReset?.Cancel();
+            CodeCopied = false;
+        }
+
+        if (!CanReset() && IsConfirmingReset)
+        {
+            IsConfirmingReset = false;
+        }
+
         _openPairingCommand.RaiseCanExecuteChanged();
         _closePairingCommand.RaiseCanExecuteChanged();
+        _resetCommand.RaiseCanExecuteChanged();
+        _confirmResetCommand.RaiseCanExecuteChanged();
         OnPropertyChanged(string.Empty);
     }
 
@@ -186,7 +384,7 @@ public sealed class MatterViewModel : ObservableObject
             enabled,
             entity => entity.Entity.Id,
             row => row.Id,
-            id => new MatterReachViewModel(id),
+            id => new MatterReachViewModel(id, Form, () => Settings.CanEdit),
             (row, entity) => row.Update(entity.Entity, sharing));
 
         var shared = enabled.Count(entity => MatterDevices.IsShared(entity.Entity, sharing));
@@ -195,9 +393,9 @@ public sealed class MatterViewModel : ObservableObject
         var lines = MatterDevices.Apps
             .Select(app => new ReachNote(Loc.Get($"Matter_App_{app}"), DescribeMissing(app, enabled, sharing)))
             .ToList();
-        if (_shownSharing != sharing || !lines.SequenceEqual(Missing))
+        _shownSharing = sharing;
+        if (!lines.SequenceEqual(Missing))
         {
-            _shownSharing = sharing;
             Missing.Clear();
             foreach (var line in lines)
             {
@@ -304,12 +502,13 @@ public sealed class MatterAppViewModel : ObservableObject
 public sealed record MatterMark(string Text, string Description, bool IsNo);
 
 /// <summary>An entity in the table of what is seen where.</summary>
-public sealed class MatterReachViewModel(string id) : ObservableObject
+public sealed class MatterReachViewModel(string id, MatterFormViewModel form, Func<bool> canEdit) : ObservableObject
 {
     private string _name = string.Empty;
     private string _kind = string.Empty;
     private IReadOnlyList<MatterMark> _marks = [];
     private bool _isShared = true;
+    private bool _canToggle;
 
     public string Id { get; } = id;
 
@@ -336,8 +535,42 @@ public sealed class MatterReachViewModel(string id) : ObservableObject
     public bool IsShared
     {
         get => _isShared;
-        private set => SetProperty(ref _isShared, value);
+        private set
+        {
+            if (SetProperty(ref _isShared, value))
+            {
+                OnPropertyChanged(nameof(IsIncluded));
+            }
+        }
     }
+
+    /// <summary>Whether this entity can be toggled individually: Matter has a kind for it and its category is on.</summary>
+    public bool CanToggle
+    {
+        get => _canToggle;
+        private set => SetProperty(ref _canToggle, value);
+    }
+
+    public bool CanEdit => canEdit();
+
+    /// <summary>Whether this entity is included in Matter; unchecking excludes it while leaving its category on.</summary>
+    public bool IsIncluded
+    {
+        get => IsShared;
+        set
+        {
+            if (CanToggle && value != IsShared)
+            {
+                form.SetEntityExcluded(Id, !value);
+                if (IsShared != value && form.IsEntityExcluded(Id) == !value)
+                {
+                    IsShared = value;
+                }
+            }
+        }
+    }
+
+    public void RefreshCanEdit() => OnPropertyChanged(nameof(CanEdit));
 
     public void Update(EntityDescriptor entity, MatterSharing sharing)
     {
@@ -345,6 +578,7 @@ public sealed class MatterReachViewModel(string id) : ObservableObject
         ArgumentNullException.ThrowIfNull(sharing);
         var kind = MatterDevices.KindOf(entity, sharing.Volume);
         Name = entity.Name;
+        CanToggle = kind != MatterKind.None && MatterDevices.IsSharedByCategory(entity, sharing);
         IsShared = MatterDevices.IsShared(entity, sharing);
 
         // Exchanged only when another, so that a list that was not changed is not drawn anew.

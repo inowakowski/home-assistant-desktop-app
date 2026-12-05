@@ -53,6 +53,7 @@ public sealed partial class MqttEngine : ICommunicationEngine
     private readonly BrokerLocator _locator;
     private readonly string _server;
     private readonly ConcurrentDictionary<string, TelemetryEvent> _lastReadings = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _entitiesWithAttributes = new(StringComparer.Ordinal);
 
     // Discovery topic and id of entities unregistered while disconnected; cleared on the next connect.
     private readonly ConcurrentDictionary<string, string> _pendingRemovals = new(StringComparer.Ordinal);
@@ -60,7 +61,7 @@ public sealed partial class MqttEngine : ICommunicationEngine
     private CancellationTokenSource? _stopping;
     private CancellationToken _stoppingToken;
     private Task _running = Task.CompletedTask;
-    private TaskCompletionSource _disconnected = NewSignal();
+    private volatile TaskCompletionSource _disconnected = NewSignal();
     private volatile EngineConnectionState _state;
 
     // What was last said about a failing connection and about the broker's address, so neither is said every minute.
@@ -171,6 +172,7 @@ public sealed partial class MqttEngine : ICommunicationEngine
         _stopping = new CancellationTokenSource();
         _stoppingToken = _stopping.Token;
         var token = _stoppingToken;
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
 
         // Subscribe before connecting so readings and registrations made in the meantime are not missed.
         var readings = _bus.Subscribe<TelemetryEvent>(
@@ -198,6 +200,7 @@ public sealed partial class MqttEngine : ICommunicationEngine
             return;
         }
 
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
         await _stopping.CancelAsync().ConfigureAwait(false);
         await _running.WaitAsync(cancellationToken).ConfigureAwait(false);
         _stopping.Dispose();
@@ -616,7 +619,7 @@ public sealed partial class MqttEngine : ICommunicationEngine
             Icon: entity.Icon,
             DeviceClass: entity.DeviceClass,
             UnitOfMeasurement: entity.UnitOfMeasurement,
-            StateClass: entity.StateClass,
+            StateClass: entity.Kind == EntityKind.Sensor ? entity.StateClass : null,
             Min: isNumber ? entity.Min : null,
             Max: isNumber ? entity.Max : null,
             Step: isNumber ? entity.Step : null,
@@ -641,8 +644,16 @@ public sealed partial class MqttEngine : ICommunicationEngine
     {
         if (reading.Attributes.Count > 0)
         {
-            await TryPublishAsync(
+            if (await TryPublishAsync(
                     _topics.Attributes(reading.SensorId), JsonSerializer.Serialize(reading.Attributes), retain: true, cancellationToken)
+                .ConfigureAwait(false))
+            {
+                _entitiesWithAttributes[reading.SensorId] = 0;
+            }
+        }
+        else if (_entitiesWithAttributes.TryRemove(reading.SensorId, out _))
+        {
+            await TryPublishAsync(_topics.Attributes(reading.SensorId), string.Empty, retain: true, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -661,13 +672,16 @@ public sealed partial class MqttEngine : ICommunicationEngine
         if (!TryGetExposed(entityId, out _))
         {
             _lastReadings.TryRemove(entityId, out _);
-            await TryPublishAsync(_topics.State(entityId), string.Empty, retain: true, cancellationToken).ConfigureAwait(false);
-            await TryPublishAsync(_topics.Attributes(entityId), string.Empty, retain: true, cancellationToken).ConfigureAwait(false);
-            await TryPublishAsync(_topics.EntityAvailability(entityId), string.Empty, retain: true, cancellationToken).ConfigureAwait(false);
+            _entitiesWithAttributes.TryRemove(entityId, out _);
+            removed &= await TryPublishAsync(_topics.State(entityId), string.Empty, retain: true, cancellationToken).ConfigureAwait(false);
+            removed &= await TryPublishAsync(_topics.Attributes(entityId), string.Empty, retain: true, cancellationToken).ConfigureAwait(false);
+            removed &= await TryPublishAsync(_topics.EntityAvailability(entityId), string.Empty, retain: true, cancellationToken).ConfigureAwait(false);
         }
 
         return removed;
     }
+
+    private void OnNetworkAddressChanged(object? sender, EventArgs e) => _locator.Forget();
 
     private async Task<bool> TryPublishAsync(string topic, string payload, bool retain, CancellationToken cancellationToken)
     {

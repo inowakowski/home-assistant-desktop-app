@@ -102,7 +102,7 @@ public sealed partial class MatterEngine
 
                 break;
 
-            case MatterKind.Dimmer or MatterKind.Speaker when WantedLevel(entity.Id, command) is { } level:
+            case MatterKind.Light or MatterKind.Dimmer or MatterKind.Speaker when WantedLevel(entity.Id, command) is { } level:
                 yield return (entity, ValueOf(entity, level));
                 break;
         }
@@ -156,6 +156,12 @@ public sealed partial class MatterEngine
         {
             await SendStateAsync(BuiltInEntityIds.VolumeLevel, cancellationToken).ConfigureAwait(false);
         }
+
+        // A battery shows both its charge level and whether it is charging.
+        if (id == BuiltInEntityIds.BatteryCharging)
+        {
+            await SendStateAsync(BuiltInEntityIds.BatteryLevel, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async Task SendStateAsync(string id, CancellationToken cancellationToken)
@@ -193,8 +199,17 @@ public sealed partial class MatterEngine
                     : volume <= 0;
                 return new BridgeState(On: !isMuted, Level: volume);
 
-            case MatterKind.Dimmer when LevelOf(entity, reading.State) is { } level:
+            case MatterKind.Light or MatterKind.Dimmer when LevelOf(entity, reading.State) is { } level:
                 return new BridgeState(On: level > 0, Level: level);
+
+            case MatterKind.Battery when TryParse(reading.State) is { } percent:
+                bool? charging = device.Id == BuiltInEntityIds.BatteryLevel
+                    && _registry.TryGet(BuiltInEntityIds.BatteryCharging, out _)
+                    && _lastReadings.TryGetValue(BuiltInEntityIds.BatteryCharging, out var chargingReading)
+                    && chargingReading.State is BinaryState.On or BinaryState.Off
+                    ? chargingReading.State == BinaryState.On
+                    : null;
+                return new BridgeState(Value: Math.Clamp(percent, 0, 100), Charging: charging);
 
             default:
                 return Measured(device.Kind, entity.UnitOfMeasurement, reading.State) is { } value ? new BridgeState(Value: value) : null;

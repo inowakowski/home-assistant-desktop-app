@@ -432,6 +432,140 @@ public sealed class MatterEngineTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_light_reports_state_and_takes_on_off_and_level_commands()
+    {
+        await RegisterNumberAsync("screen_brightness");
+        await StartAsync();
+
+        var entity = Assert.Single((await Bridge.NextAsync("start")).GetProperty("entities").EnumerateArray().ToList());
+        Assert.Equal("light", entity.GetProperty("kind").GetString());
+
+        Bridge.Say(new { type = "ready", qrCode = "MT:ABC", manualCode = "34970112332" });
+        await WaitUntilAsync(() => _engine!.State == EngineConnectionState.Connected);
+
+        await ReportAsync("screen_brightness", "60");
+        await WaitForStateAsync("screen_brightness", state => state.GetProperty("on").GetBoolean() && Math.Abs(state.GetProperty("level").GetDouble() - 0.6) < 0.001);
+
+        Bridge.Say(new { type = "command", id = "screen_brightness", on = false });
+        Assert.Equal("0", (await NextCommandAsync()).Value);
+        await ReportAsync("screen_brightness", "0");
+        await WaitForStateAsync("screen_brightness", state => !state.GetProperty("on").GetBoolean() && Math.Abs(state.GetProperty("level").GetDouble()) < 0.001);
+
+        Bridge.Say(new { type = "command", id = "screen_brightness", on = true });
+        Assert.Equal("60", (await NextCommandAsync()).Value);
+    }
+
+    [Fact]
+    public async Task Volume_gets_a_different_unique_id_when_switched_between_speaker_and_dimmer()
+    {
+        await RegisterNumberAsync("volume_level");
+        await StartAsync();
+        var asSpeaker = Assert.Single((await Bridge.NextAsync("start")).GetProperty("entities").EnumerateArray().ToList());
+        await _engine!.DisposeAsync();
+
+        _options.Volume = MatterVolume.Dimmer;
+        await StartAsync();
+        var asDimmer = Assert.Single((await Bridge.NextAsync("start")).GetProperty("entities").EnumerateArray().ToList());
+
+        Assert.Equal("speaker", asSpeaker.GetProperty("kind").GetString());
+        Assert.Equal("dimmer", asDimmer.GetProperty("kind").GetString());
+        Assert.NotEqual(asSpeaker.GetProperty("uniqueId").GetString(), asDimmer.GetProperty("uniqueId").GetString());
+    }
+
+    [Fact]
+    public async Task A_battery_reports_charge_level_and_charging_state()
+    {
+        await RegisterAsync("battery_level", EntityKind.Sensor, "Battery", "battery", "%");
+        await RegisterAsync("battery_charging", EntityKind.BinarySensor, "Battery charging", "battery_charging");
+        await StartAsync();
+
+        var start = await Bridge.NextAsync("start");
+        var battery = start.GetProperty("entities").EnumerateArray().Single(item => item.GetProperty("id").GetString() == "battery_level");
+        Assert.Equal("battery", battery.GetProperty("kind").GetString());
+
+        Bridge.Say(new { type = "ready", qrCode = "MT:ABC", manualCode = "34970112332" });
+        await WaitUntilAsync(() => _engine!.State == EngineConnectionState.Connected);
+
+        await ReportAsync("battery_level", "82");
+        await WaitForStateAsync("battery_level", state =>
+            Math.Abs(state.GetProperty("value").GetDouble() - 82) < 0.001 && !state.TryGetProperty("charging", out _));
+
+        await ReportAsync("battery_charging", "on");
+        await WaitForStateAsync("battery_level", state =>
+            Math.Abs(state.GetProperty("value").GetDouble() - 82) < 0.001 && state.GetProperty("charging").GetBoolean());
+
+        await ReportAsync("battery_charging", "off");
+        await WaitForStateAsync("battery_level", state =>
+            Math.Abs(state.GetProperty("value").GetDouble() - 82) < 0.001 && !state.GetProperty("charging").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Excluded_entities_are_skipped_even_if_enabled_or_remembered()
+    {
+        _store.Save(MatterState.Create() with
+        {
+            Devices = new Dictionary<string, MatterKnownDevice>
+            {
+                ["late_excluded"] = new("desk Late", MatterKind.Outlet, DateTimeOffset.UtcNow),
+            },
+        });
+        _options.ExcludedEntities = ["audio_mute", "late_excluded"];
+        await RegisterAsync("audio_mute", EntityKind.Switch, "Mute");
+        await RegisterAsync("lock_screen", EntityKind.Button, "Lock");
+        await StartAsync();
+
+        var entity = Assert.Single((await Bridge.NextAsync("start")).GetProperty("entities").EnumerateArray().ToList());
+        Assert.Equal("lock_screen", entity.GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task Reset_leaves_apps_clears_state_without_old_storage_overwriting_it_and_restarts_fresh()
+    {
+        await StartReadyAsync();
+        var first = Bridge;
+        var initialState = _store.Load()!;
+        first.Say(new { type = "storage", data = "keys" });
+        first.Say(new { type = "status", fabrics = new[] { new { index = 1, vendorId = 0x6006, label = "Home" } } });
+        await WaitUntilAsync(() => _store.Load()?.Storage == "keys" && _engine!.Status.Apps.Count == 1);
+
+        Assert.True(await _engine!.ResetAsync(CancellationToken.None));
+
+        await first.NextAsync("reset");
+        await WaitUntilAsync(() => _launcher.Started.Count == 2);
+        var secondStart = await Bridge.NextAsync("start");
+
+        Assert.False(secondStart.TryGetProperty("storage", out _));
+        Assert.NotEqual(initialState.UniqueId, secondStart.GetProperty("uniqueId").GetString());
+        Assert.NotEqual(initialState.SerialNumber, secondStart.GetProperty("serialNumber").GetString());
+        Assert.Null(_store.Load()!.Storage);
+        Assert.Empty(_engine.Status.Apps);
+
+        await _engine.StopAsync(CancellationToken.None);
+        Assert.False(await _engine.ResetAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Changing_ip_addresses_on_the_same_interface_restarts_the_bridge()
+    {
+        _network = new("Wi-Fi", "A wireless adapter", IsWired: false, HasIPv6: true, Addresses: "192.168.1.10,fe80::1");
+        await StartReadyAsync();
+        var first = Bridge;
+
+        // Same interface and addresses: no restart.
+        await _engine!.CheckNetworkAsync();
+        Assert.Single(_launcher.Started);
+
+        // Same interface name, new IP addresses: must restart.
+        _network = _network with { Addresses = "10.0.0.25,fe80::2" };
+        await _engine.CheckNetworkAsync();
+
+        await WaitUntilAsync(() => _launcher.Started.Count == 2);
+        Assert.True(first.IsDisposed);
+        var restarted = await Bridge.NextAsync("start");
+        Assert.Equal("Wi-Fi", restarted.GetProperty("networkInterface").GetString());
+    }
+
+    [Fact]
     public async Task Stopping_ends_the_bridge()
     {
         await StartReadyAsync();

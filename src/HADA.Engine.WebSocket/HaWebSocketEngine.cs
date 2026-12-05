@@ -89,7 +89,11 @@ public sealed partial class HaWebSocketEngine : ICommunicationEngine
         // Several of these engines can run side by side, one per Home Assistant, so each says which one it is.
         var serverName = NullIfEmpty(_options.Name)?.Trim();
         Name = serverName is null ? EngineName : $"{EngineName} ({serverName})";
-        _http = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+        _http = new HttpClient(new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            AllowAutoRedirect = false,
+        })
         {
             Timeout = TimeSpan.FromSeconds(10),
         };
@@ -279,10 +283,12 @@ public sealed partial class HaWebSocketEngine : ICommunicationEngine
     private async Task MaintainConnectionAsync(CancellationToken cancellationToken)
     {
         var retryDelay = _options.MinReconnectDelay;
+        var retriedRefreshedToken = false;
         while (!cancellationToken.IsCancellationRequested)
         {
             _state = EngineConnectionState.Connecting;
             _baseUrl = ChooseAddress();
+            var tryMainNow = false;
             using var connection = new HaConnection(new ClientWebSocket());
             try
             {
@@ -291,6 +297,7 @@ public sealed partial class HaWebSocketEngine : ICommunicationEngine
                         connection, _baseUrl!, accessToken, _options.CommandEventType, commandsRequired: !WorksWithoutAdministrator(_options),
                         _options.AllowUnencrypted, cancellationToken)
                     .ConfigureAwait(false);
+                retriedRefreshedToken = false;
                 SetConnectionIssue(null);
                 LogConnected(_logger, _baseUrl!, haVersion ?? "unknown", _deviceId);
                 _isAdministrator = hasCommands;
@@ -327,6 +334,14 @@ public sealed partial class HaWebSocketEngine : ICommunicationEngine
             }
             catch (HaAuthenticationException ex)
             {
+                // A short-lived OAuth access token may have expired or been revoked (e.g. across hibernation); refresh once.
+                if (SignsIn && !retriedRefreshedToken)
+                {
+                    retriedRefreshedToken = true;
+                    InvalidateAccessToken();
+                    continue;
+                }
+
                 // Retrying with the same token is pointless and can get this machine's IP banned by Home Assistant.
                 _state = EngineConnectionState.Faulted;
                 LogAuthenticationFailed(_logger, ex.Message);
@@ -349,7 +364,7 @@ public sealed partial class HaWebSocketEngine : ICommunicationEngine
                 if (AddressDidNotAnswer())
                 {
                     // It was the local address that was refused; the main one may be fine.
-                    retryDelay = TimeSpan.Zero;
+                    tryMainNow = true;
                 }
             }
             catch (Exception ex)
@@ -360,7 +375,7 @@ public sealed partial class HaWebSocketEngine : ICommunicationEngine
                 {
                     // The main address is tried next, and at once: Home Assistant may well be there.
                     LogLocalAddressFailed(_logger, _baseUrl!, Describe(ex));
-                    retryDelay = TimeSpan.Zero;
+                    tryMainNow = true;
                 }
                 else
                 {
@@ -372,6 +387,11 @@ public sealed partial class HaWebSocketEngine : ICommunicationEngine
                 _connection = null;
                 DisconnectMobileApp();
                 DisconnectIntegration();
+            }
+
+            if (tryMainNow)
+            {
+                continue;
             }
 
             try
@@ -875,6 +895,11 @@ public sealed partial class HaWebSocketEngine : ICommunicationEngine
             if (method == HttpMethod.Delete && response.StatusCode == HttpStatusCode.NotFound)
             {
                 return;
+            }
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized && SignsIn)
+            {
+                InvalidateAccessToken();
             }
 
             response.EnsureSuccessStatusCode();

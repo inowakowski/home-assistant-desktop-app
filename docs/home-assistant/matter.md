@@ -4,7 +4,7 @@
 
 Matter is a common standard for smart homes. With it, HADA shares the computer **directly** with apps that support it, such as Google Home. Home Assistant is not needed, and connections to Home Assistant stay as they are; both can be used side by side.
 
-It is off until you switch it on, on the **Connections** page, under **Without Home Assistant**.
+It is off until you switch it on, on the **Connections** page, under **Without Home Assistant**. Matter is available in the new HADA window; if you switched back to the legacy Windows window, switch to the new one to configure it.
 
 ## What you need
 
@@ -51,13 +51,14 @@ Matter knows things found in a home, such as plugs, lamps and sensors. What a co
 | Buttons (lock, media, …) | Plug that switches off by itself | Yes | Yes | Yes | Yes | Yes |
 | Volume | Speaker | Yes | **No** | Not certain | Yes | Yes |
 | Volume, shared *as a dimmable plug* | Dimmable plug | Yes | Yes | Not certain | Yes | Yes |
-| Screen brightness | Dimmable plug | Yes | Yes | Not certain | Yes | Yes |
+| Screen brightness | Dimmable light | Yes | Yes | Yes | Yes | Yes |
 | On/off sensors (lid, camera in use, …) | Contact sensor, open while it is on | Yes | Yes | Yes | Yes | Yes |
 | User active | Occupancy sensor | Yes | Yes | Yes | Yes | Yes |
+| Battery level | Battery (PowerSource) | Not certain | **No** | Not certain | Not certain | Yes |
 | Custom sensors in °C or °F | Temperature sensor | Yes | Yes | Yes | Yes | Yes |
 | Custom sensors in lx | Light sensor | Yes | Not certain | Yes | Yes | Yes |
 | Quick actions | Button, for automations | **No** | Yes | Not certain | Yes | Yes |
-| CPU, memory, GPU, disks, network, battery level | – | **No** | **No** | **No** | **No** | **No** |
+| CPU, memory, GPU, disks, network | – | **No** | **No** | **No** | **No** | **No** |
 | Active window, signed-in user, what is playing, other texts | – | **No** | **No** | **No** | **No** | **No** |
 | Notifications, the media player as one entity | – | **No** | **No** | **No** | **No** | **No** |
 
@@ -73,7 +74,7 @@ The table follows what the makers of the apps list, as of December 2026: [Google
 
 ## What is shared
 
-Only what is switched on under **Entities** can be shared. Of that, **What is shared** on the Matter page picks by kind: switches and sliders, sensors, buttons, quick actions.
+Only what is switched on under **Entities** can be shared. Of that, **What is shared** on the Matter page picks by kind: switches and sliders, sensors, buttons, quick actions. To leave a single entity out while its group stays on, uncheck it in the **Entity by entity** table below.
 
 **Sleep, hibernate, shut down, restart and sign out** have a switch of their own there, off until you turn it on, even if they are switched on for Home Assistant: everyone who uses the app in your home can press what is shared, by voice too.
 
@@ -85,6 +86,7 @@ Only what is switched on under **Entities** can be shared. Of that, **What is sh
 - **The computer is announced on one network only**, the one it reaches the internet through, and on a VPN only if you choose it. Under **Advanced** another one can be chosen.
 - **Entities that are away**, such as those of the tray app before anyone signed in, stay in the app as offline, so that it does not forget their names and rooms.
 - **Removing the computer** from an app: in the app, or in HADA under **Apps this computer is in**. The app then loses it with everything set up with it.
+- **Starting over:** **Reset Matter** under **Apps this computer is in** removes every app, clears the stored Matter state and makes new pairing codes.
 - **Don't add it to Home Assistant this way** if it is connected there already: everything would be there twice, and less of it. MQTT or the HADA integration carry everything; see [Which connection to choose](choosing.md).
 - **It takes room:** the program that speaks Matter is about 85 MB on disk and takes about 90 MB of memory, and runs only while Matter is switched on.
 

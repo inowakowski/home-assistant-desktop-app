@@ -1,3 +1,4 @@
+using System.Text;
 using HADA.Core.Entities;
 using HADA.Engine.Matter;
 
@@ -12,7 +13,8 @@ public sealed class MatterDevicesTests
     [InlineData("audio_mute", EntityKind.Switch, null, null, MatterKind.Outlet)]
     [InlineData("lock_screen", EntityKind.Button, null, null, MatterKind.Button)]
     [InlineData("volume_level", EntityKind.Number, null, "%", MatterKind.Speaker)]
-    [InlineData("screen_brightness", EntityKind.Number, null, "%", MatterKind.Dimmer)]
+    [InlineData("screen_brightness", EntityKind.Number, null, "%", MatterKind.Light)]
+    [InlineData("fan_speed", EntityKind.Number, null, "%", MatterKind.Dimmer)]
     [InlineData("user_active", EntityKind.BinarySensor, null, null, MatterKind.Occupancy)]
     [InlineData("someone_here", EntityKind.BinarySensor, "presence", null, MatterKind.Occupancy)]
     [InlineData("lid_open", EntityKind.BinarySensor, "opening", null, MatterKind.Contact)]
@@ -23,10 +25,10 @@ public sealed class MatterDevicesTests
     [InlineData("damp", EntityKind.Sensor, "humidity", "%", MatterKind.Humidity)]
     [InlineData("light", EntityKind.Sensor, null, "lx", MatterKind.Illuminance)]
     [InlineData("air", EntityKind.Sensor, "atmospheric_pressure", "hPa", MatterKind.Pressure)]
+    [InlineData("battery_level", EntityKind.Sensor, "battery", "%", MatterKind.Battery)]
 
     // A percentage is not a humidity.
     [InlineData("cpu_load", EntityKind.Sensor, null, "%", MatterKind.None)]
-    [InlineData("battery_level", EntityKind.Sensor, "battery", "%", MatterKind.None)]
     [InlineData("active_window", EntityKind.Sensor, null, null, MatterKind.None)]
     [InlineData("air_psi", EntityKind.Sensor, "pressure", "psi", MatterKind.None)]
     [InlineData("media_player", EntityKind.MediaPlayer, null, null, MatterKind.None)]
@@ -82,6 +84,34 @@ public sealed class MatterDevicesTests
             Enum.GetValues<MatterKind>().Where(kind => kind != MatterKind.None),
             kind => Assert.Contains(MatterDevices.Apps, app => MatterDevices.ReachOf(kind, app) == MatterReach.Yes));
 
+    [Fact]
+    public void Reach_covers_light_and_battery_per_app()
+    {
+        Assert.All(MatterDevices.Apps, app => Assert.Equal(MatterReach.Yes, MatterDevices.ReachOf(MatterKind.Light, app)));
+        Assert.Equal(MatterReach.Yes, MatterDevices.ReachOf(MatterKind.Battery, MatterApp.HomeAssistant));
+        Assert.Equal(MatterReach.No, MatterDevices.ReachOf(MatterKind.Battery, MatterApp.AmazonAlexa));
+        Assert.Equal(MatterReach.Unconfirmed, MatterDevices.ReachOf(MatterKind.Battery, MatterApp.GoogleHome));
+        Assert.Equal(MatterReach.Unconfirmed, MatterDevices.ReachOf(MatterKind.Battery, MatterApp.AppleHome));
+        Assert.Equal(MatterReach.Unconfirmed, MatterDevices.ReachOf(MatterKind.Battery, MatterApp.SmartThings));
+    }
+
+    [Fact]
+    public void Excluded_entities_are_not_shared_even_when_their_category_is()
+    {
+        var entity = Entity("audio_mute", EntityKind.Switch);
+        var sharing = new MatterSharing { ExcludedEntities = ["audio_mute", "lock_screen"] };
+        var reordered = new MatterSharing { ExcludedEntities = ["lock_screen", "audio_mute"] };
+        var different = new MatterSharing { ExcludedEntities = ["lock_screen"] };
+
+        Assert.True(MatterDevices.IsSharedByCategory(entity, sharing));
+        Assert.False(MatterDevices.IsShared(entity, sharing));
+        Assert.True(sharing.IsExcluded("audio_mute"));
+        Assert.False(sharing.IsExcluded("volume_level"));
+        Assert.Equal(sharing, reordered);
+        Assert.Equal(sharing.GetHashCode(), reordered.GetHashCode());
+        Assert.NotEqual(sharing, different);
+    }
+
     [Theory]
     [InlineData("desk", "Mute", "desk Mute")]
     [InlineData("a-computer-with-a-long-name", "Silence notifications", "a-computer Silence notifications")]
@@ -91,7 +121,41 @@ public sealed class MatterDevicesTests
         var name = MatterEngine.NameOf(computer, entity);
 
         Assert.Equal(expected, name);
-        Assert.True(name.Length <= MatterOptions.MaxNameLength);
+        Assert.True(MatterDevices.FitsName(name));
+    }
+
+    [Theory]
+    [InlineData("Komputer źródłowy", "Jasność ekranu główna")]
+    [InlineData("Zażółć gęślą jaźń", "Wyciszenie dźwięku")]
+    [InlineData("💻PC", "1234567890123456789012345678")]
+    [InlineData("🖥️💻🔥🚀🌟✨🎉🎵", "🔊📣📢🔔🔕🎤🎧🎼")]
+    public void Names_with_diacritics_or_emoji_always_fit_utf8_byte_limit(string computer, string entity)
+    {
+        var name = MatterEngine.NameOf(computer, entity);
+
+        Assert.True(MatterDevices.FitsName(name));
+        Assert.True(Encoding.UTF8.GetByteCount(name) <= MatterDevices.MaxNameBytes);
+        Assert.False(name.StartsWith(' '));
+        Assert.False(name.EndsWith(' '));
+        Assert.Equal(name, MatterDevices.ShortenName(name, MatterDevices.MaxNameBytes));
+    }
+
+    [Fact]
+    public void Shorten_and_fits_measure_utf8_bytes_not_characters()
+    {
+        // 30 UTF-16 characters, but 37 UTF-8 bytes due to Polish diacritics.
+        const string polish = "Żółć gęślą jaźń komputer biuro";
+        Assert.Equal(30, polish.Length);
+        Assert.False(MatterDevices.FitsName(polish));
+
+        var shortened = MatterDevices.ShortenName(polish);
+        Assert.True(MatterDevices.FitsName(shortened));
+        Assert.True(Encoding.UTF8.GetByteCount(shortened) <= MatterDevices.MaxNameBytes);
+        Assert.StartsWith(shortened, polish, StringComparison.Ordinal);
+
+        // 4-byte emoji is not split when only 3 bytes are available.
+        Assert.Equal(string.Empty, MatterDevices.ShortenName("💻PC", 3));
+        Assert.Equal("💻", MatterDevices.ShortenName("💻PC", 4));
     }
 
     [Fact]

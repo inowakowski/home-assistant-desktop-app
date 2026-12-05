@@ -40,18 +40,29 @@ public sealed class WindowsNetworkLocation : INetworkLocation, IDisposable
             var names = new List<string>();
 
             // Late bound: the two calls needed are not worth declaring three interfaces for.
-            foreach (var network in ((dynamic)manager!).GetNetworks(ConnectedNetworksOnly))
+            var networks = ((dynamic)manager!).GetNetworks(ConnectedNetworksOnly);
+            try
             {
-                try
+                foreach (var network in networks)
                 {
-                    if ((string?)network.GetName() is { Length: > 0 } name && !names.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    try
                     {
-                        names.Add(name);
+                        if ((string?)network.GetName() is { Length: > 0 } name && !names.Contains(name, StringComparer.OrdinalIgnoreCase))
+                        {
+                            names.Add(name);
+                        }
+                    }
+                    finally
+                    {
+                        Marshal.ReleaseComObject(network);
                     }
                 }
-                finally
+            }
+            finally
+            {
+                if (networks is not null && Marshal.IsComObject(networks))
                 {
-                    Marshal.ReleaseComObject(network);
+                    Marshal.ReleaseComObject(networks);
                 }
             }
 

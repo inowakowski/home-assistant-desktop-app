@@ -15,6 +15,8 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly CancellationTokenSource _stopping = new();
     private bool _isRefreshing;
     private bool _isServiceReachable;
+    private bool _matterLoaded;
+    private bool _lastMatterEnabled;
 
     /// <param name="desktop">What comes from the system and the toolkit the window is shown with.</param>
     /// <param name="requestElevation">Restarts the window as administrator; returns <see langword="false"/> if the user declined.</param>
@@ -34,7 +36,15 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
         Settings = new SettingsViewModel(client, desktop, isElevated || isPortable);
 
         // Each Home Assistant connected to directly has a dashboard, a personal setting that follows the servers.
-        Settings.SnapshotApplied += (_, _) => Preferences.SyncDashboards(Settings.SavedHomeAssistantServers);
+        Settings.SnapshotApplied += (_, _) =>
+        {
+            Preferences.SyncDashboards(Settings.SavedHomeAssistantServers);
+            if (Settings.SavedMatter.Enabled != _lastMatterEnabled)
+            {
+                _lastMatterEnabled = Settings.SavedMatter.Enabled;
+                _matterLoaded = false;
+            }
+        };
         Entities = new EntitiesViewModel(Settings);
         Matter = new MatterViewModel(client, Settings, desktop);
         Connections = new ConnectionsViewModel(Settings, Overview, Matter);
@@ -141,12 +151,22 @@ public sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 await Settings.LoadAsync();
             }
 
-            Matter.Update(await _client.GetMatterStatusAsync(), status.Entities);
+            if (!_matterLoaded || Settings.SavedMatter.Enabled || Connections.IsMatter)
+            {
+                Matter.Update(await _client.GetMatterStatusAsync(), status.Entities);
+                _matterLoaded = true;
+            }
+            else
+            {
+                Matter.UpdateEntities(status.Entities);
+            }
+
             await Logs.RefreshAsync();
         }
         catch (Exception ex) when (ServiceErrors.IsExpected(ex))
         {
             IsServiceReachable = false;
+            _matterLoaded = false;
             Overview.SetUnavailable();
         }
         finally

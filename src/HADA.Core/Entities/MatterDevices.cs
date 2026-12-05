@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace HADA.Core.Entities;
 
 /// <summary>What an entity is in Matter. The names are those the bridge knows them by, in lowercase.</summary>
@@ -11,6 +13,9 @@ public enum MatterKind
 
     /// <summary>A plug that goes off again by itself: switching it on is the press.</summary>
     Button,
+
+    /// <summary>A dimmable light, such as screen brightness.</summary>
+    Light,
 
     /// <summary>A plug that can be dimmed.</summary>
     Dimmer,
@@ -29,6 +34,9 @@ public enum MatterKind
     Illuminance,
 
     Pressure,
+
+    /// <summary>A rechargeable battery power source (charge level and charging state).</summary>
+    Battery,
 
     /// <summary>A button of the computer's own, which automations can start from.</summary>
     Press,
@@ -65,6 +73,8 @@ public enum MatterVolume
 /// <summary>What of this computer is shared through Matter.</summary>
 public sealed record MatterSharing
 {
+    private readonly IReadOnlyList<string> _excludedEntities = [];
+
     /// <summary>Switches, volume and brightness.</summary>
     public bool Controls { get; init; } = true;
 
@@ -82,6 +92,42 @@ public sealed record MatterSharing
     public bool QuickActions { get; init; } = true;
 
     public MatterVolume Volume { get; init; }
+
+    /// <summary>Entity ids kept out of Matter even while enabled for Home Assistant and allowed by their category.</summary>
+    public IReadOnlyList<string> ExcludedEntities
+    {
+        get => _excludedEntities;
+        init => _excludedEntities = value ?? [];
+    }
+
+    public bool IsExcluded(string entityId) => ExcludedEntities.Contains(entityId, StringComparer.Ordinal);
+
+    public bool Equals(MatterSharing? other) =>
+        other is not null
+        && Controls == other.Controls
+        && Sensors == other.Sensors
+        && Buttons == other.Buttons
+        && PowerButtons == other.PowerButtons
+        && QuickActions == other.QuickActions
+        && Volume == other.Volume
+        && ExcludedEntities.Order(StringComparer.Ordinal).SequenceEqual(other.ExcludedEntities.Order(StringComparer.Ordinal), StringComparer.Ordinal);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Controls);
+        hash.Add(Sensors);
+        hash.Add(Buttons);
+        hash.Add(PowerButtons);
+        hash.Add(QuickActions);
+        hash.Add(Volume);
+        foreach (var id in ExcludedEntities.Order(StringComparer.Ordinal))
+        {
+            hash.Add(id, StringComparer.Ordinal);
+        }
+
+        return hash.ToHashCode();
+    }
 }
 
 /// <summary>
@@ -90,6 +136,12 @@ public sealed record MatterSharing
 /// </summary>
 public static class MatterDevices
 {
+    /// <summary>
+    /// The longest device name Matter allows for <c>NodeLabel</c> and <c>ProductName</c>, in UTF-8 bytes
+    /// (not UTF-16 characters: non-ASCII letters such as Polish diacritics take two bytes each).
+    /// </summary>
+    public const int MaxNameBytes = 32;
+
     private static readonly string[] OccupancyClasses = ["occupancy", "presence", "motion", "moving"];
 
     private static readonly string[] PowerButtonIds =
@@ -104,6 +156,44 @@ public static class MatterDevices
     /// <summary>The apps, in the order they are listed in.</summary>
     public static IReadOnlyList<MatterApp> Apps { get; } = Enum.GetValues<MatterApp>();
 
+    /// <summary>Whether <paramref name="name"/> fits within Matter's 32-byte UTF-8 label limit.</summary>
+    public static bool FitsName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return Encoding.UTF8.GetByteCount(name) <= MaxNameBytes;
+    }
+
+    /// <summary>Cuts a name to at most <paramref name="maxBytes"/> UTF-8 bytes without splitting a Unicode scalar value.</summary>
+    public static string ShortenName(string name, int maxBytes = MaxNameBytes)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (maxBytes <= 0)
+        {
+            return string.Empty;
+        }
+
+        if (Encoding.UTF8.GetByteCount(name) <= maxBytes)
+        {
+            return name;
+        }
+
+        var bytes = 0;
+        var chars = 0;
+        foreach (var rune in name.EnumerateRunes())
+        {
+            var next = bytes + rune.Utf8SequenceLength;
+            if (next > maxBytes)
+            {
+                break;
+            }
+
+            bytes = next;
+            chars += rune.Utf16SequenceLength;
+        }
+
+        return name[..chars].TrimEnd();
+    }
+
     /// <summary>What the entity is in Matter, whether or not it is shared.</summary>
     public static MatterKind KindOf(EntityDescriptor entity, MatterVolume volume = MatterVolume.Speaker)
     {
@@ -113,6 +203,7 @@ public static class MatterDevices
             EntityKind.Switch => MatterKind.Outlet,
             EntityKind.Button => MatterKind.Button,
             EntityKind.Number when entity.Id == BuiltInEntityIds.VolumeLevel && volume == MatterVolume.Speaker => MatterKind.Speaker,
+            EntityKind.Number when entity.Id == BuiltInEntityIds.ScreenBrightness => MatterKind.Light,
             EntityKind.Number => MatterKind.Dimmer,
             EntityKind.Trigger => MatterKind.Press,
             EntityKind.BinarySensor =>
@@ -124,12 +215,12 @@ public static class MatterDevices
         };
     }
 
-    /// <summary>Whether the user's choice of what to share takes the entity in. What Matter has no kind for never is.</summary>
-    public static bool IsShared(EntityDescriptor entity, MatterSharing sharing)
+    /// <summary>Whether the entity's category switch takes it in, ignoring per-entity exclusions.</summary>
+    public static bool IsSharedByCategory(EntityDescriptor entity, MatterSharing sharing)
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(sharing);
-        return KindOf(entity) != MatterKind.None
+        return KindOf(entity, sharing.Volume) != MatterKind.None
             && entity.Kind switch
             {
                 EntityKind.Switch or EntityKind.Number => sharing.Controls,
@@ -138,6 +229,10 @@ public static class MatterDevices
                 _ => sharing.Sensors,
             };
     }
+
+    /// <summary>Whether the user's choice of what to share takes the entity in. What Matter has no kind for never is.</summary>
+    public static bool IsShared(EntityDescriptor entity, MatterSharing sharing) =>
+        IsSharedByCategory(entity, sharing) && !sharing.IsExcluded(entity.Id);
 
     public static bool IsPowerButton(string entityId) => PowerButtonIds.Contains(entityId, StringComparer.Ordinal);
 
@@ -150,8 +245,8 @@ public static class MatterDevices
     {
         (MatterKind.None, _) => MatterReach.No,
 
-        // A plug is a plug everywhere.
-        (MatterKind.Outlet or MatterKind.Button, _) => MatterReach.Yes,
+        // A plug or dimmable light is supported everywhere.
+        (MatterKind.Outlet or MatterKind.Button or MatterKind.Light, _) => MatterReach.Yes,
         (MatterKind.Contact or MatterKind.Occupancy or MatterKind.Temperature or MatterKind.Humidity, _) => MatterReach.Yes,
 
         (MatterKind.Dimmer, MatterApp.AppleHome) => MatterReach.Unconfirmed,
@@ -169,6 +264,10 @@ public static class MatterDevices
         (MatterKind.Pressure, MatterApp.AppleHome) => MatterReach.Unconfirmed,
         (MatterKind.Pressure, _) => MatterReach.Yes,
 
+        (MatterKind.Battery, MatterApp.HomeAssistant) => MatterReach.Yes,
+        (MatterKind.Battery, MatterApp.AmazonAlexa) => MatterReach.No,
+        (MatterKind.Battery, _) => MatterReach.Unconfirmed,
+
         (MatterKind.Press, MatterApp.GoogleHome) => MatterReach.No,
         (MatterKind.Press, MatterApp.AppleHome) => MatterReach.Unconfirmed,
         (MatterKind.Press, _) => MatterReach.Yes,
@@ -182,6 +281,7 @@ public static class MatterDevices
         ("humidity", "%") => MatterKind.Humidity,
         ("illuminance", "lx") => MatterKind.Illuminance,
         ("pressure" or "atmospheric_pressure", "hPa" or "mbar" or "kPa" or "Pa") => MatterKind.Pressure,
+        ("battery", "%") => MatterKind.Battery,
 
         // A custom sensor has a unit and no device class; a temperature's unit says enough.
         (null, "°C" or "°F") => MatterKind.Temperature,

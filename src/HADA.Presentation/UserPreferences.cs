@@ -3,6 +3,8 @@ using System.Runtime.Versioning;
 using System.Security;
 using System.Text.Json;
 using HADA.Core;
+using HADA.Core.Hosting;
+using HADA.Core.Input;
 using Microsoft.Win32;
 
 namespace HADA.Presentation;
@@ -31,8 +33,10 @@ public static class UserPreferences
     private const string DashboardSelectedValue = "DashboardSelected";
     private const string BrowserValue = "NotificationBrowser";
     private const string SidebarValue = "SidebarCollapsed";
-    private const string PreviousWindowValue = "PreviousWindow";
     private const string BackgroundNoticeValue = "BackgroundNoticeHidden";
+    private const string OpenWindowHotkeyValue = "OpenWindowHotkey";
+    private const string OpenDashboardHotkeyValue = "OpenDashboardHotkey";
+    private const string DashboardHotkeysValue = "DashboardHotkeys";
 
     private static readonly IPreferenceStore Store = OperatingSystem.IsWindows() && !AppInstance.IsPortable
         ? new RegistryPreferenceStore()
@@ -59,7 +63,11 @@ public static class UserPreferences
     public static string DashboardUrl
     {
         get => Store.ReadText(DashboardValue) is { } url && Dashboards.TryGetAddress(url, out _) ? url : string.Empty;
-        set => Store.Write(DashboardValue, Dashboards.TryGetAddress(value, out var address) ? address.AbsoluteUri : null);
+        set
+        {
+            Store.Write(DashboardValue, Dashboards.TryGetAddress(value, out var address) ? address.AbsoluteUri : null);
+            AppSignal.TrySet(AppInstance.TrayPreferencesChangedSignalName);
+        }
     }
 
     /// <summary>
@@ -69,11 +77,34 @@ public static class UserPreferences
     public static IReadOnlyList<ServerDashboard> DashboardServers
     {
         get => Dashboards.Parse(Store.ReadText(DashboardServersValue));
-        set => Store.Write(DashboardServersValue, value.Count == 0 ? null : Dashboards.Serialize(value));
+        set
+        {
+            Store.Write(DashboardServersValue, value.Count == 0 ? null : Dashboards.Serialize(value));
+            AppSignal.TrySet(AppInstance.TrayPreferencesChangedSignalName);
+        }
     }
 
-    /// <summary>The dashboards there are to show: see <see cref="Dashboards.List"/>.</summary>
-    public static IReadOnlyList<Dashboard> AllDashboards => Dashboards.List(DashboardServers, DashboardUrl);
+    /// <summary>The dashboards there are to show, each with its configured keyboard shortcut: see <see cref="Dashboards.List"/>.</summary>
+    public static IReadOnlyList<Dashboard> AllDashboards
+    {
+        get
+        {
+            var servers = DashboardServers;
+            var ownUrl = DashboardUrl;
+            var hotkeys = DashboardHotkeys;
+            var dashboards = Dashboards.List(servers, ownUrl, hotkeys);
+
+            // Backwards compatibility with 1.15.6's single OpenDashboardHotkey preference.
+            if (hotkeys.Count == 0 && OpenDashboardHotkey is { Length: > 0 } legacy && dashboards.Count > 0)
+            {
+                var selected = DashboardSelected;
+                var target = dashboards.FirstOrDefault(dashboard => dashboard.Id == selected) ?? dashboards[0];
+                return [.. dashboards.Select(dashboard => dashboard.Id == target.Id ? dashboard with { Hotkey = legacy } : dashboard)];
+            }
+
+            return dashboards;
+        }
+    }
 
     /// <summary>
     /// The id of the dashboard chosen last in the tray icon's menu. Written by the tray app and read by the
@@ -112,13 +143,6 @@ public static class UserPreferences
         set => Store.Write(BackgroundNoticeValue, value ? 1 : null);
     }
 
-    /// <summary>Whether the tray icon opens the previous window rather than the new one, while both come with HADA.</summary>
-    public static bool UsesPreviousWindow
-    {
-        get => Store.ReadNumber(PreviousWindowValue) is 1;
-        set => Store.Write(PreviousWindowValue, value ? 1 : null);
-    }
-
     /// <summary>
     /// The program file of the browser that addresses of notifications are opened in; empty for the default
     /// browser. See <see cref="IDesktop.InstalledBrowsers"/>.
@@ -127,6 +151,104 @@ public static class UserPreferences
     {
         get => Store.ReadText(BrowserValue) ?? string.Empty;
         set => Store.Write(BrowserValue, string.IsNullOrWhiteSpace(value) ? null : value);
+    }
+
+    /// <summary>Global keyboard shortcut that opens or focuses the HADA window; empty for none.</summary>
+    public static string OpenWindowHotkey
+    {
+        get => ReadShortcut(OpenWindowHotkeyValue);
+        set => WriteShortcut(OpenWindowHotkeyValue, value);
+    }
+
+    /// <summary>Legacy single dashboard shortcut from 1.15.6; superseded by <see cref="DashboardHotkeys"/>.</summary>
+    public static string OpenDashboardHotkey
+    {
+        get => ReadShortcut(OpenDashboardHotkeyValue);
+        set => WriteShortcut(OpenDashboardHotkeyValue, value);
+    }
+
+    /// <summary>Per-dashboard global keyboard shortcuts keyed by <see cref="Dashboard.Id"/>.</summary>
+    public static IReadOnlyDictionary<string, string> DashboardHotkeys
+    {
+        get
+        {
+            var json = Store.ReadText(DashboardHotkeysValue);
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return new Dictionary<string, string>(StringComparer.Ordinal);
+            }
+
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+                var result = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (parsed is not null)
+                {
+                    foreach (var (id, shortcut) in parsed)
+                    {
+                        if (!string.IsNullOrWhiteSpace(id)
+                            && KeyCombination.TryNormalizeGlobalShortcut(shortcut, out var normalized)
+                            && normalized.Length > 0)
+                        {
+                            result[id] = normalized;
+                        }
+                    }
+                }
+
+                return result;
+            }
+            catch (JsonException)
+            {
+                return new Dictionary<string, string>(StringComparer.Ordinal);
+            }
+        }
+    }
+
+    /// <summary>Sets or clears the global keyboard shortcut for a specific dashboard and notifies the tray.</summary>
+    public static void SetDashboardHotkey(string dashboardId, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(dashboardId))
+        {
+            return;
+        }
+
+        var map = new Dictionary<string, string>(DashboardHotkeys, StringComparer.Ordinal);
+
+        // Migrate legacy single shortcut if present so other dashboards don't lose or duplicate it.
+        if (map.Count == 0 && OpenDashboardHotkey is { Length: > 0 } legacy)
+        {
+            var target = SelectedDashboard;
+            if (target is not null && target.Id != dashboardId)
+            {
+                map[target.Id] = legacy;
+            }
+        }
+
+        var normalized = KeyCombination.TryNormalizeGlobalShortcut(value, out var valid) ? valid : string.Empty;
+        if (normalized.Length > 0)
+        {
+            map[dashboardId] = normalized;
+        }
+        else
+        {
+            map.Remove(dashboardId);
+        }
+
+        Store.Write(OpenDashboardHotkeyValue, null);
+        Store.Write(DashboardHotkeysValue, map.Count == 0 ? null : JsonSerializer.Serialize(map));
+        AppSignal.TrySet(AppInstance.TrayPreferencesChangedSignalName);
+    }
+
+    private static string ReadShortcut(string name) =>
+        Store.ReadText(name) is { Length: > 0 } text && KeyCombination.TryNormalizeGlobalShortcut(text, out var normalized)
+            ? normalized
+            : string.Empty;
+
+    private static void WriteShortcut(string name, string? value)
+    {
+        var normalized = KeyCombination.TryNormalizeGlobalShortcut(value, out var valid) ? valid : string.Empty;
+        Store.Write(name, normalized.Length > 0 ? normalized : null);
+        AppSignal.TrySet(AppInstance.TrayPreferencesChangedSignalName);
     }
 }
 

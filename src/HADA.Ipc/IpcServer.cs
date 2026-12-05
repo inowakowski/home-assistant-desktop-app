@@ -44,6 +44,8 @@ public sealed partial class IpcServer(
     private const int MaxConcurrentRequestsPerClient = 4;
     private const int MaxLogEntriesPerResponse = 50;
     private const int MaxEntitiesPerClient = 128;
+    private static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan CommandWriteTimeout = TimeSpan.FromSeconds(5);
 
     private readonly ISessionDirectory _sessions = sessions ?? SessionDirectory.Current;
     private readonly IPipeAccess _pipes = pipes ?? PipeAccess.Current;
@@ -189,9 +191,11 @@ public sealed partial class IpcServer(
 
     private async Task SendCommandAsync(SensorClient target, ActionCommand command, CancellationToken cancellationToken)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(CommandWriteTimeout);
         try
         {
-            await target.Stream.WriteAsync(new CommandMessage(command), cancellationToken).ConfigureAwait(false);
+            await target.Stream.WriteAsync(new CommandMessage(command), timeout.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidDataException or OperationCanceledException)
         {
@@ -234,9 +238,25 @@ public sealed partial class IpcServer(
             SensorClient? client = null;
             var clientName = "unknown";
             var pendingRequests = new List<Task>();
+            using var clientLifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             try
             {
-                if (await stream.ReadAsync(cancellationToken).ConfigureAwait(false) is not HelloMessage hello
+                IpcMessage? first;
+                using (var handshakeTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                {
+                    handshakeTimeout.CancelAfter(HandshakeTimeout);
+                    try
+                    {
+                        first = await stream.ReadAsync(handshakeTimeout.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        LogHandshakeRejected(logger);
+                        return;
+                    }
+                }
+
+                if (first is not HelloMessage hello
                     || hello.ProtocolVersion != IpcMessageStream.ProtocolVersion)
                 {
                     LogHandshakeRejected(logger);
@@ -246,8 +266,15 @@ public sealed partial class IpcServer(
                 clientName = hello.ClientName.Length > MaxClientNameLength ? hello.ClientName[..MaxClientNameLength] : hello.ClientName;
 
                 // Checked once, since a connection's identity cannot change. The hello has been read, which impersonation requires.
-                var isElevatedAdministrator = hello.Role == IpcClientRole.Control
-                    && (_pipes.IsElevatedAdministrator(pipe) || (options.Value.TrustSameUser && _pipes.IsSameUser(pipe)));
+                var isSameUser = options.Value.TrustSameUser && _pipes.IsSameUser(pipe);
+                var isAdmin = _pipes.IsElevatedAdministrator(pipe);
+                if (options.Value.TrustSameUser && !isSameUser && !isAdmin)
+                {
+                    LogHandshakeRejected(logger);
+                    return;
+                }
+
+                var isElevatedAdministrator = hello.Role == IpcClientRole.Control && (isAdmin || isSameUser);
                 LogClientConnected(logger, clientName, hello.Role, isElevatedAdministrator);
                 if (hello.Role == IpcClientRole.Sensors)
                 {
@@ -279,7 +306,7 @@ public sealed partial class IpcServer(
                             }
 
                             pendingRequests.Add(Task.Run(
-                                () => AnswerAsync(stream, request, clientName, isElevatedAdministrator, cancellationToken),
+                                () => AnswerAsync(stream, request, clientName, isElevatedAdministrator, clientLifetime.Token),
                                 CancellationToken.None));
                             break;
                         default:
@@ -299,6 +326,7 @@ public sealed partial class IpcServer(
             }
             finally
             {
+                await clientLifetime.CancelAsync().ConfigureAwait(false);
                 if (client is not null)
                 {
                     await RemoveClientAsync(client, cancellationToken).ConfigureAwait(false);
@@ -594,11 +622,22 @@ public sealed partial class IpcServer(
     {
         try
         {
-            // Another user's tray may be another version, with the same id for a different kind of entity;
-            // Home Assistant keeps kinds apart, so the old one has to go first.
-            if (registry.TryGet(entity.Id, out var existing) && existing.Kind != entity.Kind)
+            // Re-check ownership: a service or custom entity may have claimed this id while the client was inactive.
+            if (registry.TryGet(entity.Id, out var existing))
             {
-                await registry.UnregisterAsync(entity.Id, cancellationToken).ConfigureAwait(false);
+                if (!_ipcEntitySources.ContainsKey(entity.Id))
+                {
+                    client.Entities.Remove(entity.Id);
+                    LogRegistrationRejected(logger, client.Name, entity.Id, "the id belongs to a service entity");
+                    return;
+                }
+
+                // Another user's tray may be another version, with the same id for a different kind of entity;
+                // Home Assistant keeps kinds apart, so the old one has to go first.
+                if (existing.Kind != entity.Kind)
+                {
+                    await registry.UnregisterAsync(entity.Id, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             await registry.RegisterAsync(entity, cancellationToken).ConfigureAwait(false);

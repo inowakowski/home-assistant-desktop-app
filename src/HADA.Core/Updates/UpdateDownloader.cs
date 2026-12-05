@@ -130,13 +130,35 @@ public static class UpdateDownloader
             throw new ArgumentException($"'{version}' is not a version.", nameof(version));
         }
 
+        const long MaxChecksumsBytes = 256 * 1024;
+        const long MaxInstallerBytes = 512L * 1024 * 1024;
+
         var names = HadaReleases.PackageNames(version, architecture, kind);
         var release = new Uri(downloads, $"v{version}/");
 
         // Checksums first: without one there is nothing to check the download against, so no point in downloading.
         // They also say which of the names the release gave the package.
-        var checksums = ParseChecksums(
-            await http.GetStringAsync(new Uri(release, HadaReleases.ChecksumsName), cancellationToken).ConfigureAwait(false));
+        string checksumsText;
+        using (var checksumResponse = await http
+            .GetAsync(new Uri(release, HadaReleases.ChecksumsName), HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false))
+        {
+            checksumResponse.EnsureSuccessStatusCode();
+            if (checksumResponse.Content.Headers.ContentLength > MaxChecksumsBytes)
+            {
+                throw new InvalidDataException($"The published {HadaReleases.ChecksumsName} is unexpectedly large.");
+            }
+
+            var bytes = await checksumResponse.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            if (bytes.Length > MaxChecksumsBytes)
+            {
+                throw new InvalidDataException($"The published {HadaReleases.ChecksumsName} is unexpectedly large.");
+            }
+
+            checksumsText = System.Text.Encoding.UTF8.GetString(bytes);
+        }
+
+        var checksums = ParseChecksums(checksumsText);
         if (names.FirstOrDefault(checksums.ContainsKey) is not { } name)
         {
             throw new InvalidDataException($"The release publishes no checksum for {names[0]}.");
@@ -153,6 +175,11 @@ public static class UpdateDownloader
             {
                 response.EnsureSuccessStatusCode();
                 var total = response.Content.Headers.ContentLength;
+                if (total > MaxInstallerBytes)
+                {
+                    throw new InvalidDataException($"The downloaded {name} exceeds the maximum allowed size.");
+                }
+
                 var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
                 await using (source.ConfigureAwait(false))
                 {
@@ -164,8 +191,13 @@ public static class UpdateDownloader
                         int read;
                         while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
                         {
-                            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                             written += read;
+                            if (written > MaxInstallerBytes)
+                            {
+                                throw new InvalidDataException($"The downloaded {name} exceeds the maximum allowed size.");
+                            }
+
+                            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                             if (total is > 0)
                             {
                                 progress?.Report((double)written / total.Value);

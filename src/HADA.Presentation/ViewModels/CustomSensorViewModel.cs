@@ -1,4 +1,6 @@
+using System.IO;
 using System.Windows.Input;
+using HADA.Core;
 using HADA.Ipc;
 using HADA.Presentation.Localization;
 using HADA.Presentation.Mvvm;
@@ -14,6 +16,12 @@ public sealed record UsbDeviceOption(string MatchId, string Name)
     public string Label => $"{Name}  ·  {MatchId}";
 }
 
+/// <summary>An installed or running app offered for a "program is running" sensor or "start a program" button.</summary>
+public sealed record AppPickerOption(string Name, string Value, string Detail)
+{
+    public string Label => string.IsNullOrEmpty(Detail) ? Name : $"{Name}  ·  {Detail}";
+}
+
 /// <summary>One editable custom sensor on the Custom sensors page. Edits the pending settings, not the service directly.</summary>
 public sealed class CustomSensorViewModel : ObservableObject
 {
@@ -26,6 +34,7 @@ public sealed class CustomSensorViewModel : ObservableObject
     private string _unit;
     private double? _intervalSeconds;
     private IReadOnlyList<UsbDeviceOption>? _connectedDevices;
+    private IReadOnlyList<AppPickerOption>? _availableApps;
 
     /// <param name="changed">Called after every edit, so the owner can update its unsaved-changes state.</param>
     public CustomSensorViewModel(CustomSensorDefinition definition, Action changed, Action<CustomSensorViewModel> remove, IDesktop desktop)
@@ -39,6 +48,7 @@ public sealed class CustomSensorViewModel : ObservableObject
         _unit = definition.Unit;
         _intervalSeconds = definition.IntervalSeconds;
         RemoveCommand = new RelayCommand(() => remove(this));
+        BrowseProgramCommand = new AsyncCommand(BrowseProgramAsync);
     }
 
     public static IReadOnlyList<CustomSensorTypeOption> TypeOptions { get; } =
@@ -71,6 +81,8 @@ public sealed class CustomSensorViewModel : ObservableObject
 
     public ICommand RemoveCommand { get; }
 
+    public ICommand BrowseProgramCommand { get; }
+
     public string Name
     {
         get => _name;
@@ -100,11 +112,16 @@ public sealed class CustomSensorViewModel : ObservableObject
         {
             if (Set(ref _type, value))
             {
+                _availableApps = null;
                 OnPropertyChanged(nameof(ValueLabel));
                 OnPropertyChanged(nameof(ValuePlaceholder));
                 OnPropertyChanged(nameof(ShowsUnit));
                 OnPropertyChanged(nameof(ShowsInterval));
                 OnPropertyChanged(nameof(ShowsDevicePicker));
+                OnPropertyChanged(nameof(ShowsAppPicker));
+                OnPropertyChanged(nameof(AppPickerLabel));
+                OnPropertyChanged(nameof(AvailableApps));
+                OnPropertyChanged(nameof(SelectedApp));
             }
         }
     }
@@ -117,11 +134,113 @@ public sealed class CustomSensorViewModel : ObservableObject
             if (Set(ref _value, value))
             {
                 OnPropertyChanged(nameof(SelectedDevice));
+                OnPropertyChanged(nameof(SelectedApp));
             }
         }
     }
 
     public bool ShowsDevicePicker => Type == CustomSensorType.DeviceConnected;
+
+    public bool ShowsAppPicker => Type is CustomSensorType.ProcessRunning or CustomSensorType.LaunchButton;
+
+    public string AppPickerLabel => Loc.Get(Type == CustomSensorType.ProcessRunning ? "Custom_ProcessPicker" : "Custom_AppPicker");
+
+    /// <summary>Installed (and for process sensors, running) applications; read when first shown and refreshed on open.</summary>
+    public IReadOnlyList<AppPickerOption> AvailableApps => _availableApps ??= BuildAppOptions();
+
+    /// <summary>Picking an app fills in its path or process name, and its display name when the entity has none yet.</summary>
+    public AppPickerOption? SelectedApp
+    {
+        get => AvailableApps.FirstOrDefault(app => string.Equals(app.Value, Value.Trim(), StringComparison.OrdinalIgnoreCase));
+        set
+        {
+            if (value is null)
+            {
+                return;
+            }
+
+            Value = value.Value;
+            if (string.IsNullOrWhiteSpace(Name))
+            {
+                Name = value.Name;
+            }
+        }
+    }
+
+    /// <summary>Called when the app list is opened, so newly started or installed apps appear.</summary>
+    public void RefreshApps()
+    {
+        _availableApps = null;
+        OnPropertyChanged(nameof(AvailableApps));
+        OnPropertyChanged(nameof(SelectedApp));
+    }
+
+    private async Task BrowseProgramAsync()
+    {
+        var picked = await _desktop.BrowseProgramAsync();
+        if (string.IsNullOrWhiteSpace(picked))
+        {
+            return;
+        }
+
+        var fileName = Path.GetFileNameWithoutExtension(picked);
+        if (Type == CustomSensorType.ProcessRunning)
+        {
+            Value = fileName;
+        }
+        else
+        {
+            Value = QuoteIfNeeded(picked);
+        }
+
+        if (string.IsNullOrWhiteSpace(Name) && !string.IsNullOrWhiteSpace(fileName))
+        {
+            Name = fileName;
+        }
+    }
+
+    private IReadOnlyList<AppPickerOption> BuildAppOptions()
+    {
+        if (Type == CustomSensorType.ProcessRunning)
+        {
+            var runningTag = Loc.Get("Custom_AppRunningTag");
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var options = new List<AppPickerOption>();
+
+            foreach (var app in _desktop.RunningApps())
+            {
+                if (seen.Add(app.ProcessName))
+                {
+                    options.Add(new AppPickerOption(app.Name, app.ProcessName, $"{app.ProcessName} ({runningTag})"));
+                }
+            }
+
+            foreach (var app in _desktop.InstalledApps())
+            {
+                if (seen.Add(app.ProcessName))
+                {
+                    options.Add(new AppPickerOption(app.Name, app.ProcessName, app.ProcessName));
+                }
+            }
+
+            return options;
+        }
+
+        if (Type == CustomSensorType.LaunchButton)
+        {
+            return
+            [
+                .. _desktop.InstalledApps()
+                    .Where(app => app.Path.Length > 0)
+                    .Select(app => new AppPickerOption(app.Name, QuoteIfNeeded(app.Path), app.Path)),
+            ];
+        }
+
+        return [];
+    }
+
+    private static string QuoteIfNeeded(string path) =>
+        path.Contains(' ', StringComparison.Ordinal) && !path.StartsWith('"') ? $"\"{path}\"" : path;
 
     /// <summary>USB devices connected right now; read when first shown and again by <see cref="RefreshDevices"/>.</summary>
     public IReadOnlyList<UsbDeviceOption> ConnectedDevices =>

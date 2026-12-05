@@ -26,6 +26,7 @@ A `state` has the values that mean something for the kind:
 | `outlet` | On/Off Plug-in Unit | `on` |
 | `button` | On/Off Plug-in Unit that goes off by itself | |
 | `dimmer` | Dimmable Plug-in Unit | `on`, `level` from 0 to 1 |
+| `light` | Dimmable Light | `on`, `level` from 0 to 1 |
 | `speaker` | Speaker | `on` (not muted), `level` from 0 to 1 |
 | `contact` | Contact Sensor | `on` (open) |
 | `occupancy` | Occupancy Sensor | `on` (occupied) |
@@ -33,6 +34,7 @@ A `state` has the values that mean something for the kind:
 | `humidity` | Humidity Sensor | `value` in % |
 | `illuminance` | Light Sensor | `value` in lx |
 | `pressure` | Pressure Sensor | `value` in hPa |
+| `battery` | Power Source | `value` in %, `charging` |
 | `press` | Generic Switch | |
 
 ## From the bridge

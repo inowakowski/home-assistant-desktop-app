@@ -9,8 +9,8 @@ public sealed class MatterOptions
     /// <summary>The port Matter devices use unless told otherwise. Alexa pairs reliably with no other.</summary>
     public const int DefaultPort = 5540;
 
-    /// <summary>The longest name a Matter device can have.</summary>
-    public const int MaxNameLength = 32;
+    /// <summary>The longest name a Matter device can have, in UTF-8 bytes.</summary>
+    public const int MaxNameLength = MatterDevices.MaxNameBytes;
 
     public bool Enabled { get; set; }
 
@@ -34,6 +34,9 @@ public sealed class MatterOptions
 
     public MatterVolume Volume { get; set; }
 
+    /// <summary>Entity ids kept out of Matter even while enabled for Home Assistant and allowed by their category.</summary>
+    public List<string> ExcludedEntities { get; set; } = [];
+
     /// <summary>How long to wait before the bridge is started again after it ended, doubled each time up to five minutes.</summary>
     public TimeSpan RestartDelay { get; set; } = TimeSpan.FromSeconds(5);
 
@@ -45,5 +48,6 @@ public sealed class MatterOptions
         PowerButtons = SharePowerButtons,
         QuickActions = ShareQuickActions,
         Volume = Volume,
+        ExcludedEntities = [.. ExcludedEntities.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
     };
 }

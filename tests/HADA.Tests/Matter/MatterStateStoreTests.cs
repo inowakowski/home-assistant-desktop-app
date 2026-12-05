@@ -78,7 +78,16 @@ public sealed class MatterStateStoreTests : IDisposable
     {
         var saved = new MatterSettings(Enabled: true, DeviceName: "desk", Port: 5541, NetworkInterface: "Wi-Fi")
         {
-            Sharing = new MatterSharing { Controls = false, Sensors = false, Buttons = false, PowerButtons = true, QuickActions = false, Volume = MatterVolume.Dimmer },
+            Sharing = new MatterSharing
+            {
+                Controls = false,
+                Sensors = false,
+                Buttons = false,
+                PowerButtons = true,
+                QuickActions = false,
+                Volume = MatterVolume.Dimmer,
+                ExcludedEntities = ["audio_mute", "lock_screen"],
+            },
         };
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(StoredSettingsConfigurationProvider.ToConfiguration(new StoredSettings { Matter = saved }))
@@ -94,15 +103,33 @@ public sealed class MatterStateStoreTests : IDisposable
     [Theory]
     [InlineData("desk", 5540, true)]
     [InlineData("", 1024, true)]
+    [InlineData("Biuro żółć", 5540, true)]
     [InlineData("desk", 80, false)]
     [InlineData("desk", 65536, false)]
     [InlineData("a name that is longer than Matter lets any device be called", 5540, false)]
+    [InlineData("Żółć gęślą jaźń komputer biuro", 5540, false)]
     [InlineData("two\nlines", 5540, false)]
     public void The_service_checks_the_settings_itself(string name, int port, bool valid)
     {
         var update = new SettingsUpdate([], [], [], [], [], new MatterSettings(true, name, port));
 
         Assert.Equal(valid, ServiceControl.Validate(update) is null);
+    }
+
+    [Fact]
+    public void The_service_limits_excluded_matter_entities()
+    {
+        var ok = new SettingsUpdate([], [], [], [], [], new MatterSettings(true, "desk", 5540)
+        {
+            Sharing = new MatterSharing { ExcludedEntities = ["audio_mute", "lock_screen"] },
+        });
+        var tooMany = new SettingsUpdate([], [], [], [], [], new MatterSettings(true, "desk", 5540)
+        {
+            Sharing = new MatterSharing { ExcludedEntities = [.. Enumerable.Range(0, 257).Select(i => $"entity_{i}")] },
+        });
+
+        Assert.Null(ServiceControl.Validate(ok));
+        Assert.NotNull(ServiceControl.Validate(tooMany));
     }
 
     [Fact]

@@ -78,6 +78,13 @@ public sealed partial class LinuxNotifications(Action<string, string?> actionPre
                     if (closed.HasValue)
                     {
                         _shown.TryRemove(closed.Value, out _);
+                        foreach (var entry in _tagged)
+                        {
+                            if (entry.Value == closed.Value)
+                            {
+                                _tagged.TryRemove(entry);
+                            }
+                        }
                     }
                 },
                 emitOnCapturedContext: false,
