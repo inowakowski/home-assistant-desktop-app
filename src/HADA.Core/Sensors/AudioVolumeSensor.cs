@@ -3,11 +3,13 @@ using HADA.Core.Abstractions;
 using HADA.Core.Entities;
 using HADA.Core.Hosting;
 using HADA.Core.Models;
+using Microsoft.Extensions.Logging;
 
 namespace HADA.Core.Sensors;
 
 /// <summary>Publishes the default playback device's volume, with mute state as an attribute. Runs in the user's session.</summary>
-public sealed class AudioVolumeSensor(IEventBus bus, IEntityRegistry registry, IAudioDevices audio)
+public sealed partial class AudioVolumeSensor(
+    IEventBus bus, IEntityRegistry registry, IAudioDevices audio, ILogger<AudioVolumeSensor>? logger = null)
     : EagerBackgroundService
 {
     public const string EntityId = BuiltInEntityIds.AudioVolume;
@@ -31,7 +33,21 @@ public sealed class AudioVolumeSensor(IEventBus bus, IEntityRegistry registry, I
         using var timer = new PeriodicTimer(PollInterval);
         do
         {
-            var current = audio.Read(AudioEndpoint.Speakers);
+            AudioLevel? current;
+            try
+            {
+                current = audio.Read(AudioEndpoint.Speakers);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (logger is not null)
+                {
+                    LogReadFailed(logger, ex);
+                }
+
+                continue;
+            }
+
             if (current is not { } volume || current == last)
             {
                 continue;
@@ -49,4 +65,7 @@ public sealed class AudioVolumeSensor(IEventBus bus, IEntityRegistry registry, I
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Reading the audio volume failed.")]
+    private static partial void LogReadFailed(ILogger logger, Exception exception);
 }

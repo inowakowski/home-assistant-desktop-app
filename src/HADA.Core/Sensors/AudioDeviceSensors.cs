@@ -14,7 +14,8 @@ namespace HADA.Core.Sensors;
 /// This is the mute of the device itself: the system's sound settings, or a microphone-mute key. An app that mutes
 /// only its own stream, as the mute button of most call apps does, leaves the device unmuted and is not seen here.
 /// </remarks>
-public sealed class MicrophoneMuteSensor(IEventBus bus, IEntityRegistry registry, IAudioDevices audio) : EagerBackgroundService
+public sealed partial class MicrophoneMuteSensor(
+    IEventBus bus, IEntityRegistry registry, IAudioDevices audio, ILogger<MicrophoneMuteSensor>? logger = null) : EagerBackgroundService
 {
     public const string EntityId = BuiltInEntityIds.MicrophoneMuted;
 
@@ -36,8 +37,23 @@ public sealed class MicrophoneMuteSensor(IEventBus bus, IEntityRegistry registry
         using var timer = new PeriodicTimer(PollInterval);
         do
         {
+            AudioLevel? read;
+            try
+            {
+                read = audio.Read(AudioEndpoint.Microphone);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (logger is not null)
+                {
+                    LogReadFailed(logger, ex);
+                }
+
+                continue;
+            }
+
             // Without a microphone there is nothing to report; the last state stays until one is connected again.
-            if (audio.Read(AudioEndpoint.Microphone) is { } microphone)
+            if (read is { } microphone)
             {
                 await publisher.PublishAsync(
                     EntityId,
@@ -48,6 +64,9 @@ public sealed class MicrophoneMuteSensor(IEventBus bus, IEntityRegistry registry
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Reading the microphone mute state failed.")]
+    private static partial void LogReadFailed(ILogger logger, Exception exception);
 }
 
 /// <summary>

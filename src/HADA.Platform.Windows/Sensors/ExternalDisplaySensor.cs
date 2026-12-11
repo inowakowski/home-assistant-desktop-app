@@ -3,7 +3,7 @@ using HADA.Core.Entities;
 using HADA.Core.Hosting;
 using HADA.Core.Messaging;
 using HADA.Platform.Windows.Interop;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace HADA.Platform.Windows.Sensors;
 
@@ -80,7 +80,8 @@ public static class Displays
 /// Publishes whether a monitor other than the built-in one is connected. Runs in the tray app, because the display
 /// configuration belongs to the user's session.
 /// </summary>
-public sealed class ExternalDisplaySensor(IEventBus bus, IEntityRegistry registry) : EagerBackgroundService
+public sealed partial class ExternalDisplaySensor(
+    IEventBus bus, IEntityRegistry registry, ILogger<ExternalDisplaySensor>? logger = null) : EagerBackgroundService
 {
     public const string EntityId = BuiltInEntityIds.ExternalDisplay;
 
@@ -96,7 +97,22 @@ public sealed class ExternalDisplaySensor(IEventBus bus, IEntityRegistry registr
         using var timer = new PeriodicTimer(PollInterval);
         do
         {
-            if (Displays.TryRead() is { } displays)
+            ConnectedDisplays? read;
+            try
+            {
+                read = Displays.TryRead();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (logger is not null)
+                {
+                    LogReadFailed(logger, ex);
+                }
+
+                continue;
+            }
+
+            if (read is { } displays)
             {
                 await publisher.PublishAsync(
                     EntityId,
@@ -107,4 +123,7 @@ public sealed class ExternalDisplaySensor(IEventBus bus, IEntityRegistry registr
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Reading connected displays failed.")]
+    private static partial void LogReadFailed(ILogger logger, Exception exception);
 }

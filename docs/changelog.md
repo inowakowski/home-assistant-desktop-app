@@ -2,6 +2,13 @@
 
 Installers are on the [releases page](https://github.com/inowakowski/home-assistant-desktop-app/releases). Versions before 1.0 were previews. The page keeps the newest versions only; an older one can still be built from its tag. **Versions before 1.15.1 have security flaws that 1.15.1 fixes**: update to it or a later one.
 
+## 1.15.10 (preview)
+
+Fixes microphone and camera usage detection on newer Windows 11 builds (such as 26H1 / build 28000+) and hardens session sensor loops against transient read errors. Built from branch `version-1.15.10` as a preview without merging to `main`.
+
+- **Fixed: `microphone_in_use` and `camera_in_use` stopped updating on Windows 11 26H1+.** Newer Windows 11 builds move live Capability Access Manager tracking into a private SQLite database (`CapabilityAccessManager.db`) and stop writing `LastUsedTimeStart` / `LastUsedTimeStop` to the `ConsentStore` registry keys. HADA now reads active Core Audio (WASAPI) recording sessions across all active capture devices for `microphone_in_use` and watches Windows Camera Frame Server activity (`MFCreateSensorActivityMonitor`) for `camera_in_use`, combined with the legacy `ConsentStore` registry fallback for older Windows versions.
+- **Hardened session sensors on Windows:** transient COM or OS read errors no longer terminate polling loops silently in `MediaCaptureSensor`, `AudioVolumeSensor`, `MicrophoneMuteSensor`, `FullScreenSensor`, `UserActivitySensor`, `IdleTimeSensor`, `ExternalDisplaySensor`, `ActiveWindowSensor`, and `DoNotDisturbSensor`; `QuietHours` also handles `UnauthorizedAccessException` (`E_ACCESSDENIED`) gracefully.
+
 ## 1.15.9 (preview)
 
 Fixes Matter mDNS discovery on Windows so Google Home, Apple Home and other hubs can resolve and reconnect to HADA after pairing. Built from branch `version-1.15.9` as a preview without merging to `main`.

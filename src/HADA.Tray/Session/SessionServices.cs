@@ -9,6 +9,7 @@ using HADA.Platform.Windows.Sensors;
 using HADA.Presentation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace HADA.Tray.Session;
 
@@ -37,7 +38,8 @@ public static class SessionServices
             provider.GetRequiredService<IEventBus>(),
             provider.GetRequiredService<IEntityRegistry>(),
             provider.GetRequiredService<ISessionReadings>(),
-            () => TimeSpan.FromSeconds(UserPreferences.IdleSeconds)));
+            () => TimeSpan.FromSeconds(UserPreferences.IdleSeconds),
+            provider.GetService<ILogger<UserActivitySensor>>()));
         services.AddHostedService<IdleTimeSensor>();
         services.AddHostedService<MediaCaptureSensor>();
         services.AddHostedService<MicrophoneMuteSensor>();

@@ -2,7 +2,7 @@ using HADA.Core.Abstractions;
 using HADA.Core.Entities;
 using HADA.Core.Hosting;
 using HADA.Core.Messaging;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace HADA.Core.Sensors;
 
@@ -10,7 +10,8 @@ namespace HADA.Core.Sensors;
 /// Publishes whether the microphone and the camera are in use, with the apps using them as an attribute where the
 /// system names them. Runs in the user's session. Left out where the system does not tell.
 /// </summary>
-public sealed class MediaCaptureSensor(IEventBus bus, IEntityRegistry registry, ISessionReadings session) : EagerBackgroundService
+public sealed partial class MediaCaptureSensor(
+    IEventBus bus, IEntityRegistry registry, ISessionReadings session, ILogger<MediaCaptureSensor>? logger = null) : EagerBackgroundService
 {
     public const string MicrophoneEntityId = BuiltInEntityIds.MicrophoneInUse;
     public const string CameraEntityId = BuiltInEntityIds.CameraInUse;
@@ -55,7 +56,23 @@ public sealed class MediaCaptureSensor(IEventBus bus, IEntityRegistry registry, 
 
     private ValueTask PublishAsync(ChangeOnlyPublisher publisher, string entityId, CaptureDevice device, CancellationToken cancellationToken)
     {
-        if (Read(device) is not { InUse: { } inUse } reading)
+        (bool? InUse, IReadOnlyList<string>? Apps) reading;
+        try
+        {
+            reading = Read(device);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Transient OS/COM failures (e.g. a headset unplugging) must not kill the polling loop.
+            if (logger is not null)
+            {
+                LogReadFailed(logger, device, ex);
+            }
+
+            return ValueTask.CompletedTask;
+        }
+
+        if (reading.InUse is not { } inUse)
         {
             return ValueTask.CompletedTask;
         }
@@ -70,4 +87,7 @@ public sealed class MediaCaptureSensor(IEventBus bus, IEntityRegistry registry, 
     /// <summary>Whether the device is in use, and by which apps where the system names them; the apps are asked for once.</summary>
     private (bool? InUse, IReadOnlyList<string>? Apps) Read(CaptureDevice device) =>
         session.AppsUsing(device) is { } apps ? (apps.Count > 0, apps) : (session.IsInUse(device), null);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Reading {Device} usage failed.")]
+    private static partial void LogReadFailed(ILogger logger, CaptureDevice device, Exception exception);
 }

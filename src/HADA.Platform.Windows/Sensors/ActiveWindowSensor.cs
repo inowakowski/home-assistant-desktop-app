@@ -2,7 +2,7 @@ using HADA.Core.Abstractions;
 using HADA.Core.Entities;
 using HADA.Core.Hosting;
 using HADA.Core.Models;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace HADA.Platform.Windows.Sensors;
 
@@ -12,7 +12,8 @@ namespace HADA.Platform.Windows.Sensors;
 /// <remarks>
 /// Polling rather than a foreground-change hook also catches title changes within the same window, such as browser tabs.
 /// </remarks>
-public sealed class ActiveWindowSensor(IEventBus bus, IEntityRegistry registry) : EagerBackgroundService
+public sealed partial class ActiveWindowSensor(
+    IEventBus bus, IEntityRegistry registry, ILogger<ActiveWindowSensor>? logger = null) : EagerBackgroundService
 {
     public const string EntityId = BuiltInEntityIds.ActiveWindow;
 
@@ -28,7 +29,21 @@ public sealed class ActiveWindowSensor(IEventBus bus, IEntityRegistry registry) 
         using var timer = new PeriodicTimer(PollInterval);
         do
         {
-            var current = ForegroundWindow.TryRead();
+            ForegroundWindowInfo? current;
+            try
+            {
+                current = ForegroundWindow.TryRead();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (logger is not null)
+                {
+                    LogReadFailed(logger, ex);
+                }
+
+                continue;
+            }
+
             if (current is not { } window || current == last)
             {
                 continue;
@@ -46,4 +61,7 @@ public sealed class ActiveWindowSensor(IEventBus bus, IEntityRegistry registry) 
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Reading the active window failed.")]
+    private static partial void LogReadFailed(ILogger logger, Exception exception);
 }

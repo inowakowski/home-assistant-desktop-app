@@ -91,6 +91,59 @@ public class SystemReaderTests
         Assert.NotNull(MediaCapture.AppsUsing(MediaCapture.Camera));
     }
 
+    [WindowsTheory]
+    [InlineData("chrome", "chrome.exe")]
+    [InlineData("Zoom.exe", "Zoom.exe")]
+    [InlineData("DISCORD.EXE", "DISCORD.EXE")]
+    [InlineData("", "")]
+    public void Capture_process_names_get_an_exe_suffix_once(string processName, string expected)
+    {
+        Assert.Equal(expected, MediaCapture.FormatProcessName(processName));
+    }
+
+    [WindowsFact]
+    public void Capture_app_lists_merge_without_duplicates_ignoring_case()
+    {
+        var merged = MediaCapture.CombineApps(["Discord.exe", "chrome.exe"], ["discord.exe", "MSTeams"]);
+
+        Assert.Equal(["chrome.exe", "Discord.exe", "MSTeams"], merged);
+        Assert.Empty(MediaCapture.CombineApps([], []));
+    }
+
+    [WindowsFact]
+    public void Capture_process_name_is_resolved_for_a_running_process_and_omitted_for_missing_ones()
+    {
+        var current = MediaCapture.ProcessNameFor((uint)Environment.ProcessId);
+
+        Assert.NotNull(current);
+        Assert.EndsWith(".exe", current, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(MediaCapture.ProcessNameFor(0));
+        Assert.Null(MediaCapture.ProcessNameFor(uint.MaxValue));
+    }
+
+    [WindowsFact]
+    public void Live_audio_and_camera_capture_monitors_read_cleanly_and_dispose_safely()
+    {
+        using var audio = new AudioCaptureSessions();
+        Assert.NotNull(audio.ActiveApps());
+        audio.Dispose();
+        audio.Dispose();
+
+        using var camera = CameraActivityMonitor.TryStart();
+        if (camera is not null)
+        {
+            Assert.True(camera.IsActive);
+            Assert.NotNull(camera.ActiveApps());
+            camera.Dispose();
+            Assert.False(camera.IsActive);
+            camera.Dispose();
+        }
+
+        using var readings = new WindowsSessionReadings();
+        Assert.NotNull(readings.AppsUsing(HADA.Core.Abstractions.CaptureDevice.Microphone));
+        Assert.NotNull(readings.AppsUsing(HADA.Core.Abstractions.CaptureDevice.Camera));
+    }
+
     [WindowsFact]
     public void Connected_devices_are_listed_and_found_by_a_part_of_their_id_in_any_case()
     {

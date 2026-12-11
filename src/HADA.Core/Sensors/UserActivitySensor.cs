@@ -4,6 +4,7 @@ using HADA.Core.Entities;
 using HADA.Core.Hosting;
 using HADA.Core.Messaging;
 using HADA.Core.Models;
+using Microsoft.Extensions.Logging;
 
 namespace HADA.Core.Sensors;
 
@@ -19,7 +20,12 @@ namespace HADA.Core.Sensors;
 /// How long after the last input the user still counts as active. Asked on every reading, so a changed setting
 /// takes effect at once.
 /// </param>
-public sealed class UserActivitySensor(IEventBus bus, IEntityRegistry registry, ISessionReadings session, Func<TimeSpan>? activeWindow = null)
+public sealed partial class UserActivitySensor(
+    IEventBus bus,
+    IEntityRegistry registry,
+    ISessionReadings session,
+    Func<TimeSpan>? activeWindow = null,
+    ILogger<UserActivitySensor>? logger = null)
     : EagerBackgroundService
 {
     public const string EntityId = BuiltInEntityIds.UserActive;
@@ -49,7 +55,22 @@ public sealed class UserActivitySensor(IEventBus bus, IEntityRegistry registry, 
         using var timer = new PeriodicTimer(PollInterval);
         do
         {
-            if (session.ReadIdleTime() is { } idle)
+            TimeSpan? read;
+            try
+            {
+                read = session.ReadIdleTime();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (logger is not null)
+                {
+                    LogReadFailed(logger, ex);
+                }
+
+                continue;
+            }
+
+            if (read is { } idle)
             {
                 await publisher.PublishAsync(
                     EntityId, BinaryState.From(idle < (activeWindow?.Invoke() ?? DefaultActiveWindow)), cancellationToken: stoppingToken);
@@ -57,13 +78,17 @@ public sealed class UserActivitySensor(IEventBus bus, IEntityRegistry registry, 
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Reading user idle time failed.")]
+    private static partial void LogReadFailed(ILogger logger, Exception exception);
 }
 
 /// <summary>
 /// Publishes how long nobody has used the keyboard or mouse, in whole minutes, so 0 while someone is at the computer.
 /// Must run in the user's session. Left out where the system does not tell.
 /// </summary>
-public sealed class IdleTimeSensor(IEventBus bus, IEntityRegistry registry, ISessionReadings session) : EagerBackgroundService
+public sealed partial class IdleTimeSensor(
+    IEventBus bus, IEntityRegistry registry, ISessionReadings session, ILogger<IdleTimeSensor>? logger = null) : EagerBackgroundService
 {
     public const string EntityId = BuiltInEntityIds.IdleTime;
 
@@ -94,7 +119,22 @@ public sealed class IdleTimeSensor(IEventBus bus, IEntityRegistry registry, ISes
         using var timer = new PeriodicTimer(PollInterval);
         do
         {
-            if (session.ReadIdleTime() is { } idle)
+            TimeSpan? read;
+            try
+            {
+                read = session.ReadIdleTime();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (logger is not null)
+                {
+                    LogReadFailed(logger, ex);
+                }
+
+                continue;
+            }
+
+            if (read is { } idle)
             {
                 await publisher.PublishAsync(
                     EntityId, ((long)idle.TotalMinutes).ToString(CultureInfo.InvariantCulture), cancellationToken: stoppingToken);
@@ -102,4 +142,7 @@ public sealed class IdleTimeSensor(IEventBus bus, IEntityRegistry registry, ISes
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Reading idle time failed.")]
+    private static partial void LogReadFailed(ILogger logger, Exception exception);
 }

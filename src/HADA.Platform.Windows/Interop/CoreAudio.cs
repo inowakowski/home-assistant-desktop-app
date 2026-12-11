@@ -17,6 +17,13 @@ internal enum ERole
     Communications = 2,
 }
 
+internal enum AudioSessionState
+{
+    Inactive = 0,
+    Active = 1,
+    Expired = 2,
+}
+
 [ComImport]
 [Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
 internal class MMDeviceEnumeratorComObject
@@ -28,10 +35,23 @@ internal class MMDeviceEnumeratorComObject
 [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IMMDeviceEnumerator
 {
-    void EnumAudioEndpoints();
+    [PreserveSig]
+    int EnumAudioEndpoints(EDataFlow dataFlow, uint stateMask, out IMMDeviceCollection? devices);
 
     [PreserveSig]
     int GetDefaultAudioEndpoint(EDataFlow dataFlow, ERole role, out IMMDevice? endpoint);
+}
+
+[ComImport]
+[Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IMMDeviceCollection
+{
+    [PreserveSig]
+    int GetCount(out uint count);
+
+    [PreserveSig]
+    int Item(uint index, out IMMDevice? device);
 }
 
 [ComImport]
@@ -96,4 +116,74 @@ internal interface IAudioEndpointVolume
 
     [PreserveSig]
     int GetMute([MarshalAs(UnmanagedType.Bool)] out bool muted);
+}
+
+[ComImport]
+[Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioSessionManager2
+{
+    void GetAudioSessionControl();
+
+    void GetSimpleAudioVolume();
+
+    [PreserveSig]
+    int GetSessionEnumerator(out IAudioSessionEnumerator? sessionEnum);
+}
+
+[ComImport]
+[Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioSessionEnumerator
+{
+    [PreserveSig]
+    int GetCount(out int count);
+
+    [PreserveSig]
+    int GetSession(int index, out IAudioSessionControl? session);
+}
+
+[ComImport]
+[Guid("F4B1A599-7266-4319-A8CA-E70ACB11E8CD")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioSessionControl
+{
+    [PreserveSig]
+    int GetState(out AudioSessionState state);
+}
+
+[ComImport]
+[Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioSessionControl2
+{
+    [PreserveSig]
+    int GetState(out AudioSessionState state);
+
+    void GetDisplayName();
+
+    void SetDisplayName();
+
+    void GetIconPath();
+
+    void SetIconPath();
+
+    void GetGroupingParam();
+
+    void SetGroupingParam();
+
+    void RegisterAudioSessionNotification();
+
+    void UnregisterAudioSessionNotification();
+
+    void GetSessionIdentifier();
+
+    void GetSessionInstanceIdentifier();
+
+    [PreserveSig]
+    int GetProcessId(out uint processId);
+
+    /// <summary>Returns <c>S_OK</c> (0) for the system sounds session, <c>S_FALSE</c> (1) for normal app sessions.</summary>
+    [PreserveSig]
+    int IsSystemSoundsSession();
 }

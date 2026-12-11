@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security;
 using HADA.Core.Abstractions;
@@ -189,6 +191,73 @@ public static class MediaCapture
     /// </summary>
     public static bool IsInUse(long started, long stopped, long bootTime) =>
         started != 0 && stopped == 0 && started >= bootTime;
+
+    /// <summary>
+    /// Formats a running process's name the same way desktop apps appear in the privacy history (<c>Zoom.exe</c>),
+    /// so combining live audio/camera sessions with the registry never duplicates the same app.
+    /// Returns <see langword="null"/> once the process has already exited.
+    /// </summary>
+    public static string? ProcessNameFor(uint processId)
+    {
+        if (processId == 0 || processId > int.MaxValue)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var process = Process.GetProcessById((int)processId);
+            return FormatProcessName(process.ProcessName) is { Length: > 0 } name ? name : null;
+        }
+        catch (ArgumentException)
+        {
+            // The process exited between reading its session and looking up its name.
+            return null;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            // Keep reporting the capture as active even if the process's name could not be read.
+            return $"pid:{processId}";
+        }
+    }
+
+    public static string FormatProcessName(string processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName))
+        {
+            return string.Empty;
+        }
+
+        return processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? processName
+            : processName + ".exe";
+    }
+
+    public static IReadOnlyList<string> CombineApps(IReadOnlyList<string> first, IReadOnlyList<string> second)
+    {
+        if (first.Count == 0)
+        {
+            return second;
+        }
+
+        if (second.Count == 0)
+        {
+            return first;
+        }
+
+        var merged = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var app in first)
+        {
+            merged.Add(app);
+        }
+
+        foreach (var app in second)
+        {
+            merged.Add(app);
+        }
+
+        return [.. merged];
+    }
 
     private static void Collect(RegistryKey parent, long bootTime, SortedSet<string> apps)
     {

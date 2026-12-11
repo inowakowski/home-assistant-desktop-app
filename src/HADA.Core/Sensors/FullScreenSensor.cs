@@ -2,6 +2,7 @@ using HADA.Core.Abstractions;
 using HADA.Core.Entities;
 using HADA.Core.Hosting;
 using HADA.Core.Messaging;
+using Microsoft.Extensions.Logging;
 
 namespace HADA.Core.Sensors;
 
@@ -10,7 +11,8 @@ namespace HADA.Core.Sensors;
 /// lights or hold notifications back. What fills it is the attribute <c>kind</c>. Runs in the user's session; left
 /// out where the system does not tell.
 /// </summary>
-public sealed class FullScreenSensor(IEventBus bus, IEntityRegistry registry, IFullScreen fullScreen) : EagerBackgroundService
+public sealed partial class FullScreenSensor(
+    IEventBus bus, IEntityRegistry registry, IFullScreen fullScreen, ILogger<FullScreenSensor>? logger = null) : EagerBackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
 
@@ -29,7 +31,22 @@ public sealed class FullScreenSensor(IEventBus bus, IEntityRegistry registry, IF
         using var timer = new PeriodicTimer(PollInterval);
         do
         {
-            if (fullScreen.Read() is { } kind)
+            FullScreenKind? read;
+            try
+            {
+                read = fullScreen.Read();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (logger is not null)
+                {
+                    LogReadFailed(logger, ex);
+                }
+
+                continue;
+            }
+
+            if (read is { } kind)
             {
                 await publisher.PublishAsync(
                     BuiltInEntityIds.FullScreenApp,
@@ -40,4 +57,7 @@ public sealed class FullScreenSensor(IEventBus bus, IEntityRegistry registry, IF
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Reading full-screen state failed.")]
+    private static partial void LogReadFailed(ILogger logger, Exception exception);
 }

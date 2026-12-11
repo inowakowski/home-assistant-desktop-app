@@ -4,7 +4,7 @@ using HADA.Core.Entities;
 using HADA.Core.Hosting;
 using HADA.Core.Messaging;
 using HADA.Platform.Windows.Interop;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace HADA.Platform.Windows.Sensors;
 
@@ -47,7 +47,7 @@ public static class QuietHours
             var result = settings.SetUserSelectedProfile(profile);
             return result == 0 ? null : $"Windows refused it with error 0x{result:X8}.";
         }
-        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException)
         {
             return $"Windows' quiet hours settings cannot be reached: {ex.Message}";
         }
@@ -69,7 +69,7 @@ public static class QuietHours
             settings = (IQuietHoursSettings)new QuietHoursSettingsComObject();
             return use(settings);
         }
-        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -113,7 +113,8 @@ public static class QuietHours
 /// Publishes whether "Do not disturb" (Focus assist on Windows 10) is on. Runs in the tray app, because the
 /// setting belongs to the user. Not registered at all on a Windows that does not tell.
 /// </summary>
-public sealed class DoNotDisturbSensor(IEventBus bus, IEntityRegistry registry) : EagerBackgroundService
+public sealed partial class DoNotDisturbSensor(
+    IEventBus bus, IEntityRegistry registry, ILogger<DoNotDisturbSensor>? logger = null) : EagerBackgroundService
 {
     public const string EntityId = BuiltInEntityIds.DoNotDisturb;
 
@@ -127,7 +128,22 @@ public sealed class DoNotDisturbSensor(IEventBus bus, IEntityRegistry registry) 
         using var timer = new PeriodicTimer(PollInterval);
         do
         {
-            if (QuietHours.TryRead() is not { } mode)
+            QuietMode? read;
+            try
+            {
+                read = QuietHours.TryRead();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (logger is not null)
+                {
+                    LogReadFailed(logger, ex);
+                }
+
+                continue;
+            }
+
+            if (read is not { } mode)
             {
                 continue;
             }
@@ -156,6 +172,9 @@ public sealed class DoNotDisturbSensor(IEventBus bus, IEntityRegistry registry) 
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Reading Do not disturb state failed.")]
+    private static partial void LogReadFailed(ILogger logger, Exception exception);
 }
 
 /// <summary>

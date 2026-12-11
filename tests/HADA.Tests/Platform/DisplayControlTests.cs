@@ -101,6 +101,63 @@ public sealed class DisplayControlTests : IAsyncDisposable
         await sensor.StopAsync(CancellationToken.None);
     }
 
+    [Fact]
+    public async Task Capture_sensor_survives_a_transient_read_failure()
+    {
+        await using var readings = _bus.Subscribe<TelemetryEvent>();
+        var flaky = new FlakyCapture();
+        using var sensor = new MediaCaptureSensor(_bus, _registry, flaky);
+        await sensor.StartAsync(CancellationToken.None);
+
+        var latest = new Dictionary<string, TelemetryEvent>();
+        await WaitUntilAsync(() =>
+        {
+            while (readings.TryRead(out var reading))
+            {
+                latest[reading.SensorId] = reading;
+            }
+
+            return latest.TryGetValue(BuiltInEntityIds.MicrophoneInUse, out var mic) && mic.State == BinaryState.On;
+        });
+
+        Assert.Equal(BinaryState.On, latest[BuiltInEntityIds.MicrophoneInUse].State);
+        Assert.Equal(["Teams.exe"], Assert.IsAssignableFrom<IReadOnlyList<string>>(latest[BuiltInEntityIds.MicrophoneInUse].Attributes["apps"]));
+
+        await sensor.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Audio_and_fullscreen_sensors_survive_a_transient_read_failure()
+    {
+        await using var readings = _bus.Subscribe<TelemetryEvent>();
+        var audio = new FlakyAudioDevices();
+        var fullScreen = new FlakyFullScreen();
+        using var volume = new AudioVolumeSensor(_bus, _registry, audio);
+        using var micMute = new MicrophoneMuteSensor(_bus, _registry, audio);
+        using var fs = new FullScreenSensor(_bus, _registry, fullScreen);
+
+        await volume.StartAsync(CancellationToken.None);
+        await micMute.StartAsync(CancellationToken.None);
+        await fs.StartAsync(CancellationToken.None);
+
+        var latest = new Dictionary<string, TelemetryEvent>();
+        await WaitUntilAsync(() =>
+        {
+            while (readings.TryRead(out var reading))
+            {
+                latest[reading.SensorId] = reading;
+            }
+
+            return latest.TryGetValue(BuiltInEntityIds.AudioVolume, out var v) && v.State == "42"
+                && latest.TryGetValue(BuiltInEntityIds.MicrophoneMuted, out var m) && m.State == BinaryState.On
+                && latest.TryGetValue(BuiltInEntityIds.FullScreenApp, out var f) && f.State == BinaryState.On;
+        });
+
+        await volume.StopAsync(CancellationToken.None);
+        await micMute.StopAsync(CancellationToken.None);
+        await fs.StopAsync(CancellationToken.None);
+    }
+
     [Theory]
     [InlineData("i 0\n", true)]
     [InlineData("i 3\n", false)]
@@ -209,5 +266,59 @@ public sealed class DisplayControlTests : IAsyncDisposable
         public IReadOnlyList<string>? AppsUsing(CaptureDevice device) => null;
 
         public bool? IsInUse(CaptureDevice device) => device == CaptureDevice.Microphone;
+    }
+
+    private sealed class FlakyCapture : ISessionReadings
+    {
+        private int _micReads;
+
+        public TimeSpan? ReadIdleTime() => null;
+
+        public IReadOnlyList<string>? AppsUsing(CaptureDevice device)
+        {
+            if (device != CaptureDevice.Microphone)
+            {
+                return [];
+            }
+
+            return Interlocked.Increment(ref _micReads) switch
+            {
+                1 => [],
+                2 => throw new InvalidOperationException("Transient audio device failure."),
+                _ => ["Teams.exe"],
+            };
+        }
+    }
+
+    private sealed class FlakyAudioDevices : IAudioDevices
+    {
+        private int _speakerReads;
+        private int _micReads;
+
+        public AudioLevel? Read(AudioEndpoint endpoint) => endpoint == AudioEndpoint.Speakers
+            ? Interlocked.Increment(ref _speakerReads) == 1
+                ? throw new InvalidOperationException("Transient speakers error.")
+                : new AudioLevel(42, false)
+            : Interlocked.Increment(ref _micReads) == 1
+                ? throw new InvalidOperationException("Transient mic error.")
+                : new AudioLevel(80, true);
+
+        public string? ReadName(AudioEndpoint endpoint) => null;
+
+        public bool TrySetVolume(int percent) => false;
+
+        public bool TrySetMute(AudioEndpoint endpoint, bool muted) => false;
+    }
+
+    private sealed class FlakyFullScreen : IFullScreen
+    {
+        private int _reads;
+
+        public FullScreenKind? Read() => Interlocked.Increment(ref _reads) switch
+        {
+            1 => FullScreenKind.None,
+            2 => throw new InvalidOperationException("Transient shell query error."),
+            _ => FullScreenKind.Game,
+        };
     }
 }
