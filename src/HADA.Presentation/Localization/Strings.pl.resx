@@ -615,7 +615,7 @@ Potrzebne jest środowisko Microsoft Edge WebView2 Runtime, które Windows 11 za
 <data name="Connections_GroupMatter" xml:space="preserve"><value>Matter</value></data>
 <data name="Connections_MatterTitle" xml:space="preserve"><value>Bez Home Assistant</value></data>
 <data name="Matter_Row" xml:space="preserve"><value>Google Home, Alexa, Apple Home, SmartThings</value></data>
-<data name="Matter_Badge" xml:space="preserve"><value>Wersja testowa</value></data>
+<data name="Matter_Badge" xml:space="preserve"><value>Beta</value></data>
 <data name="Matter_Subtitle" xml:space="preserve"><value>Udostępnia ten komputer bezpośrednio aplikacjom obsługującym Matter. Home Assistant nie jest do tego potrzebny, a pozostałe połączenia zostają bez zmian.</value></data>
 <data name="Matter_StateOff" xml:space="preserve"><value>Wyłączone</value></data>
 <data name="Matter_StateStarting" xml:space="preserve"><value>Uruchamianie</value></data>

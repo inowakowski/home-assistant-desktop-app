@@ -615,7 +615,7 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 11 includes and Wind
 <data name="Connections_GroupMatter" xml:space="preserve"><value>Matter</value></data>
 <data name="Connections_MatterTitle" xml:space="preserve"><value>Without Home Assistant</value></data>
 <data name="Matter_Row" xml:space="preserve"><value>Google Home, Alexa, Apple Home, SmartThings</value></data>
-<data name="Matter_Badge" xml:space="preserve"><value>Test version</value></data>
+<data name="Matter_Badge" xml:space="preserve"><value>Beta</value></data>
 <data name="Matter_Subtitle" xml:space="preserve"><value>Shares this computer directly with apps that support Matter. Home Assistant is not needed, and the other connections stay as they are.</value></data>
 <data name="Matter_StateOff" xml:space="preserve"><value>Off</value></data>
 <data name="Matter_StateStarting" xml:space="preserve"><value>Starting</value></data>

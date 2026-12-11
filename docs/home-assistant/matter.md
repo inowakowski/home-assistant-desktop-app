@@ -1,10 +1,10 @@
-# Matter: Google Home, Apple Home, Alexa, SmartThings
+# Matter (Beta): Google Home, Apple Home, Alexa, SmartThings
 
-*New in 1.15.2, as a test version: it was tried with a Matter controller in software, and not yet with a hub of Google, Apple, Amazon or Samsung.*
+*Beta (new in 1.16.0): verified with Google Home on Windows; other hubs (Apple Home, Alexa, SmartThings) and Linux are not yet widely tested.*
 
 Matter is a common standard for smart homes. With it, HADA shares the computer **directly** with apps that support it, such as Google Home. Home Assistant is not needed, and connections to Home Assistant stay as they are; both can be used side by side.
 
-It is off until you switch it on, on the **Connections** page, under **Without Home Assistant**. Matter is available in the new HADA window; if you switched back to the legacy Windows window, switch to the new one to configure it.
+It is off until you switch it on, on the **Connections** page, under **Without Home Assistant**.
 
 ## What you need
 

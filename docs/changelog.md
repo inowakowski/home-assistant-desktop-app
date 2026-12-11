@@ -2,6 +2,17 @@
 
 Installers are on the [releases page](https://github.com/inowakowski/home-assistant-desktop-app/releases). Versions before 1.0 were previews. The page keeps the newest versions only; an older one can still be built from its tag. **Versions before 1.15.1 have security flaws that 1.15.1 fixes**: update to it or a later one.
 
+## 1.16.0
+
+Stable release bringing together everything tried in previews 1.15.2 through 1.15.10: **Matter (Beta)**, global keyboard shortcuts for HADA and each Home Assistant dashboard, an application picker for custom entities, the single `HADA.App` settings window, fixed microphone and camera usage detection on Windows 11 26H1+, and a batch of security and stability fixes.
+
+- **Matter (Beta):** share the computer directly with Matter apps such as Google Home, Apple Home, Alexa and SmartThings without needing Home Assistant (and alongside existing Home Assistant connections). Exposes controls, sensors (including `screen_brightness` as a Dimmable Light and `battery_level` / `battery_charging` as a Power Source), buttons and quick actions, with per-entity exclusions, two-step **Reset Matter**, live pairing countdown, Windows IPv6 mDNS query fix, and session diagnostics in Logs. Remains marked **Beta** in the UI while real-hub testing continues.
+- **Fixed: `microphone_in_use` and `camera_in_use` on Windows 11 26H1+:** reads active Core Audio (WASAPI) recording sessions across all active capture devices for the microphone and watches Windows Camera Frame Server (`MFCreateSensorActivityMonitor`) for the camera, combined with the `ConsentStore` registry fallback for older Windows builds.
+- **Hardened session sensors on Windows:** transient COM or OS read failures no longer stop polling loops silently (`MediaCaptureSensor`, `AudioVolumeSensor`, `MicrophoneMuteSensor`, `FullScreenSensor`, `UserActivitySensor`, `IdleTimeSensor`, `ExternalDisplaySensor`, `ActiveWindowSensor`, `DoNotDisturbSensor`), and `QuietHours` handles `UnauthorizedAccessException` gracefully.
+- **Global keyboard shortcuts:** set global hotkeys under **Settings → For you → Keyboard shortcuts** to open HADA and to open each configured Home Assistant dashboard individually, with duplicate validation and shortcuts shown in the tray menu.
+- **Application picker for custom entities & single settings window:** **Button: start a program** and **Program is running** offer a picker of installed/running apps plus `.lnk` shortcut resolution; the legacy WPF settings window has been removed while keeping `HADA.Tray` lightweight in the background.
+- **Security, connection and stability fixes:** IPC handshake/command timeouts and ownership checks, OAuth UTC expiry and refresh across hibernation, MQTT unencrypted public-address protection and network-change reconnect fixes, and platform fixes across Windows, Linux and macOS.
+
 ## 1.15.10 (preview)
 
 Fixes microphone and camera usage detection on newer Windows 11 builds (such as 26H1 / build 28000+) and hardens session sensor loops against transient read errors. Built from branch `version-1.15.10` as a preview without merging to `main`.
